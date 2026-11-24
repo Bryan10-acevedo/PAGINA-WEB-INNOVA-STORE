@@ -1,0 +1,75 @@
+﻿@using Microsoft.AspNetCore.Http
+@{
+    var esAdmin = Context.Session.GetString("AdminAutenticado") == "true";
+}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - INNOVA STORE</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-dark shadow-sm py-3" style="background: #0f172a; border-bottom: 1px solid rgba(255,255,255,0.08);">
+            <div class="container">
+                <a class="navbar-brand fw-bold fs-4 d-flex align-items-center" asp-controller="Home" asp-action="Index" style="letter-spacing: -0.02em;">
+                    <span class="badge bg-primary rounded-3 me-2 px-2 py-1 shadow-sm">IS</span>
+                    <span class="text-white">INNOVA STORE</span>
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul class="navbar-nav flex-grow-1 ms-3">
+                        <li class="nav-item">
+                            <a class="nav-link text-white fw-semibold px-3" asp-controller="Home" asp-action="Index">Catálogo</a>
+                        </li>
+                    </ul>
+                    <ul class="navbar-nav d-flex align-items-center gap-2">z
+                        @if (esAdmin)
+                        {
+                            <li class="nav-item">
+                                <a class="btn btn-light btn-sm rounded-pill px-4 py-2 fw-bold text-dark shadow-sm" asp-controller="Home" asp-action="Panel">
+                                    Panel Administrativo
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 fw-semibold" asp-controller="Home" asp-action="Logout">
+                                    Salir
+                                </a>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="nav-item">
+                                <a class="btn btn-light btn-sm rounded-pill px-4 py-2 fw-bold text-dark shadow-sm" asp-controller="Home" asp-action="Login">
+                                    Iniciar Sesión
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div class="container flex-grow-1 pt-3">
+        <main role="main" class="pb-4">
+            @RenderBody()
+        </main>
+    </div>
+
+    <footer class="border-top py-4 mt-auto" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(10px);">
+        <div class="container text-center text-muted small">
+            &copy; 2026 - <strong class="text-dark">INNOVA STORE</strong> — Sistema de Gestión Tecnológica y Comercial
+        </div>
+    </footer>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

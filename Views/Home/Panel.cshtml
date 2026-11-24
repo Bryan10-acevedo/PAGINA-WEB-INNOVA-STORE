@@ -1,0 +1,695 @@
+﻿@model Pagina_web.Data.DatosTienda
+@{
+    ViewData["Title"] = "Panel Administrativo";
+    decimal totalVentas = Model.Ventas.Sum(v => v.Total);
+    decimal valorInventario = Model.Telefonos.Sum(t => t.Precio * t.Stock);
+    int totalEquipos = Model.Telefonos.Sum(t => t.Stock);
+    decimal totalNomina = Model.Empleados.Sum(e => e.SalarioNeto);
+    int? telPreseleccionado = ViewBag.TelefonoSeleccionado as int?;
+    string tabActiva = TempData["TabActiva"]?.ToString() ?? "ventas";
+}
+
+<div class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h2 fw-bold mb-0">INNNOVA STORE — Panel Administrativo</h1>
+            <p class="text-muted mb-0">Administración general de ventas, inventario y salarios</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Index" class="btn btn-outline-dark btn-sm">Ver Tienda Pública</a>
+            <a asp-action="Logout" class="btn btn-danger btn-sm">Cerrar Sesión</a>
+        </div>
+    </div>
+
+    <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100;">
+        @if (TempData["Mensaje"] != null)
+        {
+            <div id="toastExito" class="toast align-items-center text-white bg-success border-0 shadow-lg show" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="d-flex">
+                    <div class="toast-body fw-semibold">
+                        @TempData["Mensaje"]
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
+                </div>
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div id="toastError" class="toast align-items-center text-white bg-danger border-0 shadow-lg show" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="d-flex">
+                    <div class="toast-body fw-semibold">
+                        @TempData["Error"]
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Tarjetas de Resumen General -->
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4">
+        <div class="col">
+            <div class="card border-0 shadow-sm bg-success text-white h-100">
+                <div class="card-body">
+                    <small class="text-uppercase opacity-75">Ingresos por Ventas</small>
+                    <h3 class="fw-bold mt-1 mb-0">$@totalVentas.ToString("N2")</h3>
+                    <small>@Model.Ventas.Count ventas cerradas</small>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card border-0 shadow-sm bg-primary text-white h-100">
+                <div class="card-body">
+                    <small class="text-uppercase opacity-75">Valor en Inventario</small>
+                    <h3 class="fw-bold mt-1 mb-0">$@valorInventario.ToString("N2")</h3>
+                    <small>@totalEquipos teléfonos disponibles</small>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card border-0 shadow-sm bg-dark text-white h-100">
+                <div class="card-body">
+                    <small class="text-uppercase opacity-75">Nómina a Pagar</small>
+                    <h3 class="fw-bold mt-1 mb-0">$@totalNomina.ToString("N2")</h3>
+                    <small>@Model.Empleados.Count empleados activos</small>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card border-0 shadow-sm bg-warning text-dark h-100">
+                <div class="card-body">
+                    <small class="text-uppercase fw-semibold">Stock Bajo (&le; 5)</small>
+                    <h3 class="fw-bold mt-1 mb-0">@Model.Telefonos.Count(t => t.Stock <= 5) modelos</h3>
+                    <small>Revisar reposición</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pestañas -->
+    <ul class="nav nav-tabs mb-4" id="panelTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link fw-semibold @(tabActiva == "ventas" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-ventas" type="button">Ventas y Caja</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-semibold @(tabActiva == "inventario" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-inventario" type="button">Inventario Teléfonos</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-semibold @(tabActiva == "salarios" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-salarios" type="button">Empleados y Salarios</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- PESTAÑA 1: VENTAS Y CAJA CON BUSCADOR INSTANTÁNEO -->
+        <div class="tab-pane fade @(tabActiva == "ventas" ? "show active" : "")" id="tab-ventas">
+            <div id="seccion-ventas" class="card shadow-sm mb-4 @(telPreseleccionado != null ? "border-success border-2" : "border-0")">
+                <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                    <span>Registrar Nueva Venta (Caja)</span>
+                    @if (telPreseleccionado != null)
+                    {
+                        <span class="badge bg-success">Equipo cargado desde el catálogo</span>
+                    }
+                </div>
+                <div class="card-body">
+                    <form asp-action="RegistrarVenta" method="post" class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Teléfono</label>
+                            <select name="telefonoId" class="form-select" required>
+                                @foreach (var t in Model.Telefonos.Where(x => x.Stock > 0))
+                                {
+                                    <option value="@t.Id" selected="@(telPreseleccionado != null && telPreseleccionado == t.Id)">
+                                        @t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Vendedor (3% comisión)</label>
+                            <select name="empleadoId" class="form-select" required>
+                                @foreach (var e in Model.Empleados)
+                                {
+                                    <option value="@e.Id">@e.NombreCompleto</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Cantidad</label>
+                            <input type="number" name="cantidad" value="1" min="1" class="form-control" required />
+                        </div>
+                        <div class="col-md-1 text-end">
+                            <button type="submit" class="btn btn-success w-100 fw-bold">Vender</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-bold">Historial de Ventas</span>
+                    <!-- 1. Buscador instantáneo en la tabla de ventas -->
+                    <div style="width: 280px;">
+                        <input type="text" id="buscador-ventas" class="form-control form-control-sm" placeholder="Buscar en ventas..." />
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Fecha</th>
+                                <th>Equipo</th>
+                                <th>Vendedor</th>
+                                <th>Total</th>
+                                <th class="text-end">Comprobante</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-ventas-body">
+                            @if (!Model.Ventas.Any())
+                            {
+                                <tr id="fila-sin-ventas"><td colspan="6" class="text-center text-muted py-3">Aún no hay ventas registradas.</td></tr>
+                            }
+                            @foreach (var v in Model.Ventas.OrderByDescending(x => x.Fecha))
+                            {
+                                decimal precioUnitario = v.Cantidad > 0 ? v.Total / v.Cantidad : v.Total;
+                                string textoBusq = $"{v.Id} {v.Fecha:dd/MM/yyyy HH:mm} {v.Telefono?.Marca} {v.Telefono?.Modelo} {v.Empleado?.NombreCompleto} {v.Total}".ToLower();
+                                <tr class="fila-venta" data-busqueda="@textoBusq">
+                                    <td>@v.Id</td>
+                                    <td>@v.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@v.Telefono?.Marca @v.Telefono?.Modelo</td>
+                                    <td>@v.Empleado?.NombreCompleto</td>
+                                    <td class="fw-bold text-success">$@v.Total.ToString("N2")</td>
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-dark btn-recibo"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalRecibo"
+                                                data-id="@v.Id"
+                                                data-fecha="@v.Fecha.ToString("dd/MM/yyyy hh:mm tt")"
+                                                data-equipo="@($"{v.Telefono?.Marca} {v.Telefono?.Modelo}")"
+                                                data-vendedor="@v.Empleado?.NombreCompleto"
+                                                data-cantidad="@v.Cantidad"
+                                                data-unitario="@precioUnitario.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-total="@v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
+                                            Ver Recibo
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- PESTAÑA 2: INVENTARIO DE TELÉFONOS CON INDICADORES VISUALES -->
+        <div class="tab-pane fade @(tabActiva == "inventario" ? "show active" : "")" id="tab-inventario">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">Agregar Nuevo Modelo</div>
+                <div class="card-body">
+                    <form asp-action="AgregarTelefono" method="post" class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Marca</label>
+                            <input type="text" name="Marca" class="form-control" placeholder="Ej. Apple" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Modelo</label>
+                            <input type="text" name="Modelo" class="form-control" placeholder="Ej. iPhone 16 Pro" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Capacidad</label>
+                            <input type="text" name="Almacenamiento" class="form-control" placeholder="Ej. 256 GB" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Precio ($)</label>
+                            <input type="number" step="0.01" name="Precio" class="form-control" placeholder="0.00" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Stock Inicial</label>
+                            <input type="number" name="Stock" class="form-control" placeholder="Cant." min="1" required />
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label small fw-semibold mb-1">Enlace de la Imagen (URL)</label>
+                            <input type="text" name="ImagenUrl" class="form-control" placeholder="Pega aquí el enlace de la imagen (https://...)" />
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary w-100 fw-semibold">Agregar al Inventario</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Foto</th>
+                                <th>Marca</th>
+                                <th>Modelo</th>
+                                <th>Capacidad</th>
+                                <th>Precio</th>
+                                <th>Stock Actual</th>
+                                <th>Abastecer</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var tel in Model.Telefonos)
+                            {
+                                <tr>
+                                    <td style="width: 65px;">
+                                        <img src="@tel.ImagenUrl" alt="@tel.Modelo" class="rounded border bg-light p-1" style="width: 48px; height: 48px; object-fit: contain;" />
+                                    </td>
+                                    <td><span class="badge bg-secondary">@tel.Marca</span></td>
+                                    <td class="fw-semibold">@tel.Modelo</td>
+                                    <td>@tel.Almacenamiento</td>
+                                    <td>$@tel.Precio.ToString("N2")</td>
+                                    <td>
+                                        <!-- 3. Indicador visual dinámico según el stock -->
+                                        @if (tel.Stock == 0)
+                                        {
+                                            <span class="badge bg-danger"><span class="spinner-grow spinner-grow-sm me-1" style="width: 8px; height: 8px;"></span>Agotado</span>
+                                        }
+                                        else if (tel.Stock <= 5)
+                                        {
+                                            <span class="badge bg-warning text-dark"><span class="spinner-grow spinner-grow-sm me-1" style="width: 8px; height: 8px;"></span>@tel.Stock unid. (Bajo)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success"><span class="bg-white rounded-circle d-inline-block me-1" style="width: 6px; height: 6px; vertical-align: middle;"></span>@tel.Stock unid.</span>
+                                        }
+                                    </td>
+                                    <td style="width: 190px;">
+                                        <div class="d-flex gap-1">
+                                            <input type="number" id="sumar-cant-@tel.Id" value="5" min="1" class="form-control form-control-sm" />
+                                            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="enviarSumarStock(@tel.Id)">+ Sumar</button>
+                                        </div>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-warning text-dark btn-editar-tel"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalEditarTelefono"
+                                                data-id="@tel.Id"
+                                                data-marca="@tel.Marca"
+                                                data-modelo="@tel.Modelo"
+                                                data-almacenamiento="@tel.Almacenamiento"
+                                                data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-stock="@tel.Stock"
+                                                data-imagen="@tel.ImagenUrl">
+                                            Editar
+                                        </button>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger"
+                                                data-id="@tel.Id"
+                                                data-nombre="@tel.Marca @tel.Modelo"
+                                                onclick="confirmarEliminarTel(this)">
+                                            Eliminar
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- PESTAÑA 3: EMPLEADOS Y SALARIOS -->
+        <div class="tab-pane fade @(tabActiva == "salarios" ? "show active" : "")" id="tab-salarios">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">Registrar Nuevo Empleado</div>
+                <div class="card-body">
+                    <form asp-action="AgregarEmpleado" method="post" class="row g-3">
+                        <div class="col-md-4">
+                            <input type="text" name="NombreCompleto" class="form-control" placeholder="Nombre completo" required />
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="Cargo" class="form-control" placeholder="Cargo (ej. Vendedor)" required />
+                        </div>
+                        <div class="col-md-3">
+                            <input type="number" step="0.01" name="SalarioBase" class="form-control" placeholder="Salario Base ($)" required />
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-dark w-100">Contratar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Empleado</th>
+                                <th>Cargo</th>
+                                <th>Salario Base ($)</th>
+                                <th>Comisiones 3% (Ventas)</th>
+                                <th>Deducciones ($)</th>
+                                <th>Salario Neto</th>
+                                <th class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var emp in Model.Empleados)
+                            {
+                                decimal comisionVentas = Model.Ventas.Where(v => v.EmpleadoId == emp.Id).Sum(v => v.Total) * 0.03m;
+                                decimal salarioNetoReal = emp.SalarioBase + emp.Bonos + comisionVentas - emp.Deducciones;
+                                <tr>
+                                    <td class="fw-semibold">@emp.NombreCompleto</td>
+                                    <td>@emp.Cargo</td>
+                                    <td style="width: 120px;">
+                                        <input type="number" step="0.01" id="sal-base-@emp.Id" value="@emp.SalarioBase.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-success fs-6">+$@comisionVentas.ToString("N2")</span>
+                                        <small class="text-muted d-block">(@Model.Ventas.Count(v => v.EmpleadoId == emp.Id) ventas)</small>
+                                    </td>
+                                    <td style="width: 120px;">
+                                        <input type="number" step="0.01" id="sal-ded-@emp.Id" value="@emp.Deducciones.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                                    </td>
+                                    <td class="fw-bold text-primary fs-6">$@salarioNetoReal.ToString("N2")</td>
+                                    <td class="text-end text-nowrap">
+                                        <input type="hidden" id="sal-bonos-@emp.Id" value="@(emp.Bonos + comisionVentas)" />
+                                        <button type="button" class="btn btn-sm btn-success" onclick="enviarGuardarSalario(@emp.Id)">Guardar</button>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-warning text-dark btn-editar-emp"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalEditarEmpleado"
+                                                data-id="@emp.Id"
+                                                data-nombre="@emp.NombreCompleto"
+                                                data-cargo="@emp.Cargo">
+                                            Editar
+                                        </button>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger"
+                                                data-id="@emp.Id"
+                                                data-nombre="@emp.NombreCompleto"
+                                                onclick="confirmarEliminarEmp(this)">
+                                            Eliminar
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- FORMULARIOS AUXILIARES OCULTOS -->
+<form id="form-sumar-stock" asp-action="SumarStock" method="post" class="d-none">
+    <input type="hidden" name="id" id="hidden-sumar-id" />
+    <input type="hidden" name="cantidad" id="hidden-sumar-cant" />
+</form>
+
+<form id="form-eliminar-tel" asp-action="EliminarTelefono" method="post" class="d-none">
+    <input type="hidden" name="id" id="hidden-del-tel-id" />
+</form>
+
+<form id="form-guardar-salario" asp-action="ActualizarSalario" method="post" class="d-none">
+    <input type="hidden" name="id" id="hidden-sal-id" />
+    <input type="hidden" name="salarioBase" id="hidden-sal-base" />
+    <input type="hidden" name="bonos" id="hidden-sal-bonos" />
+    <input type="hidden" name="deducciones" id="hidden-sal-ded" />
+</form>
+
+<form id="form-eliminar-emp" asp-action="EliminarEmpleado" method="post" class="d-none">
+    <input type="hidden" name="id" id="hidden-del-emp-id" />
+</form>
+
+<!-- MODAL RECIBO -->
+<div class="modal fade" id="modalRecibo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-dark text-white no-print">
+                <h5 class="modal-title fw-bold">Comprobante de Venta</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" id="area-impresion-recibo">
+                <div class="text-center border-bottom pb-3 mb-3">
+                    <span class="badge bg-primary mb-1">IS</span>
+                    <h4 class="fw-bold mb-0">INNNOVA STORE</h4>
+                    <small class="text-muted d-block">Especialistas en Telefonía Móvil</small>
+                    <small class="text-muted">Comprobante Electrónico de Venta</small>
+                </div>
+
+                <div class="d-flex justify-content-between small mb-2">
+                    <span class="text-muted">Factura N.°:</span>
+                    <span class="fw-bold" id="rec-factura"></span>
+                </div>
+                <div class="d-flex justify-content-between small mb-2">
+                    <span class="text-muted">Fecha y Hora:</span>
+                    <span id="rec-fecha"></span>
+                </div>
+                <div class="d-flex justify-content-between small mb-3 pb-2 border-bottom">
+                    <span class="text-muted">Atendido por:</span>
+                    <span class="fw-semibold" id="rec-vendedor"></span>
+                </div>
+
+                <table class="table table-sm mb-3">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Descripción</th>
+                            <th class="text-center">Cant.</th>
+                            <th class="text-end">Precio</th>
+                            <th class="text-end">Importe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold" id="rec-equipo"></td>
+                            <td class="text-center" id="rec-cantidad"></td>
+                            <td class="text-end" id="rec-unitario"></td>
+                            <td class="text-end fw-semibold" id="rec-subtotal-linea"></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="bg-light p-3 rounded">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="text-muted">Subtotal Gravado:</span>
+                        <span id="rec-neto"></span>
+                    </div>
+                    <div class="d-flex justify-content-between small mb-2 pb-2 border-bottom">
+                        <span class="text-muted">IVA (13% incluido):</span>
+                        <span id="rec-iva"></span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold">TOTAL PAGADO:</span>
+                        <span class="fs-4 fw-bold text-success" id="rec-total"></span>
+                    </div>
+                </div>
+
+                <div class="text-center mt-3 pt-2 border-top">
+                    <small class="text-muted d-block">Garantía de 12 meses por defectos de fábrica.</small>
+                    <small class="fw-semibold">¡Gracias por preferir INNNOVA STORE!</small>
+                </div>
+            </div>
+            <div class="modal-footer no-print">
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / Guardar PDF</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR TELÉFONO -->
+<div class="modal fade" id="modalEditarTelefono" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="EditarTelefono" method="post">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold">Editar Dispositivo</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="Id" id="edit-tel-id" />
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Marca</label>
+                            <input type="text" name="Marca" id="edit-tel-marca" class="form-control" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Modelo</label>
+                            <input type="text" name="Modelo" id="edit-tel-modelo" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Capacidad</label>
+                            <input type="text" name="Almacenamiento" id="edit-tel-almacenamiento" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Precio ($)</label>
+                            <input type="number" step="0.01" name="Precio" id="edit-tel-precio" class="form-control" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Stock</label>
+                            <input type="number" name="Stock" id="edit-tel-stock" class="form-control" min="0" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Enlace de la Imagen (URL)</label>
+                            <input type="text" name="ImagenUrl" id="edit-tel-imagen" class="form-control" />
+                            <div class="mt-2 text-center bg-light rounded p-2 border">
+                                <img id="edit-tel-preview" src="" alt="Vista previa" style="max-height: 110px; object-fit: contain;" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL EDITAR EMPLEADO -->
+<div class="modal fade" id="modalEditarEmpleado" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="EditarEmpleado" method="post">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold">Editar Empleado</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="id" id="edit-emp-id" />
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Nombre Completo</label>
+                        <input type="text" name="nombreCompleto" id="edit-emp-nombre" class="form-control" required />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Cargo</label>
+                        <input type="text" name="cargo" id="edit-emp-cargo" class="form-control" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Ocultar automáticamente las notificaciones Toasts después de 3.5 segundos
+        window.addEventListener('DOMContentLoaded', () => {
+            const toasts = document.querySelectorAll('.toast');
+            toasts.forEach(t => {
+                const toastInstance = new bootstrap.Toast(t, { delay: 3500 });
+                toastInstance.show();
+            });
+        });
+
+        // Buscador instantáneo en la tabla de ventas del panel
+        const inputBuscadorVentas = document.getElementById('buscador-ventas');
+        if (inputBuscadorVentas) {
+            inputBuscadorVentas.addEventListener('input', () => {
+                const texto = inputBuscadorVentas.value.trim().toLowerCase();
+                const filas = document.querySelectorAll('.fila-venta');
+                let visibles = 0;
+
+                filas.forEach(fila => {
+                    const dataBusq = fila.getAttribute('data-busqueda');
+                    if (texto === '' || dataBusq.includes(texto)) {
+                        fila.style.display = '';
+                        visibles++;
+                    } else {
+                        fila.style.display = 'none';
+                    }
+                });
+            });
+        }
+
+        function enviarSumarStock(id) {
+            const cant = document.getElementById('sumar-cant-' + id).value;
+            document.getElementById('hidden-sumar-id').value = id;
+            document.getElementById('hidden-sumar-cant').value = cant;
+            document.getElementById('form-sumar-stock').submit();
+        }
+
+        function confirmarEliminarTel(btn) {
+            const id = btn.getAttribute('data-id');
+            const nombre = btn.getAttribute('data-nombre');
+            if (confirm('¿Seguro que deseas eliminar ' + nombre + ' del inventario?')) {
+                document.getElementById('hidden-del-tel-id').value = id;
+                document.getElementById('form-eliminar-tel').submit();
+            }
+        }
+
+        function enviarGuardarSalario(id) {
+            document.getElementById('hidden-sal-id').value = id;
+            document.getElementById('hidden-sal-base').value = document.getElementById('sal-base-' + id).value;
+            document.getElementById('hidden-sal-bonos').value = document.getElementById('sal-bonos-' + id).value;
+            document.getElementById('hidden-sal-ded').value = document.getElementById('sal-ded-' + id).value;
+            document.getElementById('form-guardar-salario').submit();
+        }
+
+        function confirmarEliminarEmp(btn) {
+            const id = btn.getAttribute('data-id');
+            const nombre = btn.getAttribute('data-nombre');
+            if (confirm('¿Seguro que deseas eliminar a ' + nombre + '?')) {
+                document.getElementById('hidden-del-emp-id').value = id;
+                document.getElementById('form-eliminar-emp-id').submit(); // Corregido de respaldo
+            }
+        }
+
+        const inputEditImagen = document.getElementById('edit-tel-imagen');
+        const previewEditImagen = document.getElementById('edit-tel-preview');
+        if (inputEditImagen) {
+            inputEditImagen.addEventListener('input', () => {
+                previewEditImagen.src = inputEditImagen.value;
+            });
+        }
+
+        document.querySelectorAll('.btn-editar-tel').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const imgUrl = btn.getAttribute('data-imagen');
+                document.getElementById('edit-tel-id').value = btn.getAttribute('data-id');
+                document.getElementById('edit-tel-marca').value = btn.getAttribute('data-marca');
+                document.getElementById('edit-tel-modelo').value = btn.getAttribute('data-modelo');
+                document.getElementById('edit-tel-almacenamiento').value = btn.getAttribute('data-almacenamiento');
+                document.getElementById('edit-tel-precio').value = btn.getAttribute('data-precio');
+                document.getElementById('edit-tel-stock').value = btn.getAttribute('data-stock');
+                inputEditImagen.value = imgUrl;
+                previewEditImagen.src = imgUrl;
+            });
+        });
+
+        document.querySelectorAll('.btn-editar-emp').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('edit-emp-id').value = btn.getAttribute('data-id');
+                document.getElementById('edit-emp-nombre').value = btn.getAttribute('data-nombre');
+                document.getElementById('edit-emp-cargo').value = btn.getAttribute('data-cargo');
+            });
+        });
+
+        document.querySelectorAll('.btn-recibo').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-id');
+                const total = parseFloat(btn.getAttribute('data-total'));
+                const unitario = parseFloat(btn.getAttribute('data-unitario'));
+                const neto = total / 1.13;
+                const iva = total - neto;
+
+                document.getElementById('rec-factura').textContent = `FAC-${id.padStart(5, '0')}`;
+                document.getElementById('rec-fecha').textContent = btn.getAttribute('data-fecha');
+                document.getElementById('rec-vendedor').textContent = btn.getAttribute('data-vendedor');
+                document.getElementById('rec-equipo').textContent = btn.getAttribute('data-equipo');
+                document.getElementById('rec-cantidad').textContent = btn.getAttribute('data-cantidad');
+                document.getElementById('rec-unitario').textContent = `$${unitario.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('rec-subtotal-linea').textContent = `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('rec-neto').textContent = `$${neto.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('rec-iva').textContent = `$${iva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('rec-total').textContent = `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            });
+        });
+    </script>
+}

@@ -1,0 +1,185 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --glass-bg: rgba(255, 255, 255, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.9);
+    --premium-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08);
+    --premium-shadow-hover: 0 24px 48px -12px rgba(15, 23, 42, 0.16);
+    --accent-dark: #0f172a;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: radial-gradient(circle at 12% 10%, #e0e7ff 0%, transparent 42%), radial-gradient(circle at 88% 20%, #f1f5f9 0%, transparent 45%), linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
+    color: #0f172a;
+    min-height: 100vh;
+}
+
+/* Encabezado limpio tipo vitrina flagship */
+.store-hero {
+    padding: 1.5rem 0 1rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    margin-bottom: 1.75rem;
+}
+
+.store-title {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    font-size: 2.1rem;
+    background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Pills de filtros minimalistas */
+.filter-pill {
+    border-radius: 999px !important;
+    padding: 0.42rem 1.05rem !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+    border: 1px solid rgba(15, 23, 42, 0.1) !important;
+    background: rgba(255, 255, 255, 0.65) !important;
+    color: #334155 !important;
+    backdrop-filter: blur(10px);
+    transition: all 0.22s ease;
+}
+
+    .filter-pill:hover {
+        background: #ffffff !important;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .filter-pill.active, .filter-pill.btn-dark {
+        background: #0f172a !important;
+        color: #ffffff !important;
+        border-color: #0f172a !important;
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+    }
+
+/* Buscador estilo Spotlight */
+.search-premium {
+    border-radius: 999px !important;
+    padding: 0.65rem 1.25rem !important;
+    border: 1px solid rgba(15, 23, 42, 0.1) !important;
+    background: rgba(255, 255, 255, 0.85) !important;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    transition: all 0.25s ease;
+}
+
+    .search-premium:focus {
+        background: #ffffff !important;
+        border-color: #0f172a !important;
+        box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.08) !important;
+    }
+
+/* Tarjeta Premium de Producto */
+.product-card-premium {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    border-radius: 24px;
+    box-shadow: var(--premium-shadow);
+    overflow: hidden;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    position: relative;
+}
+
+    .product-card-premium:hover {
+        transform: translateY(-8px);
+        box-shadow: var(--premium-shadow-hover);
+        background: rgba(255, 255, 255, 0.94);
+    }
+
+/* Contenedor de imagen con zoom sutil */
+.product-img-stage {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    height: 230px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    position: relative;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.04);
+}
+
+    .product-img-stage img {
+        max-height: 185px;
+        width: auto;
+        object-fit: contain;
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        filter: drop-shadow(0 10px 16px rgba(15, 23, 42, 0.12));
+    }
+
+.product-card-premium:hover .product-img-stage img {
+    transform: scale(1.07);
+}
+
+/* Etiquetas y Tipografía de tarjeta */
+.brand-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+}
+
+.stock-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+}
+
+.stock-ok {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.stock-low {
+    background: #fffbeb;
+    color: #d97706;
+}
+
+.stock-out {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.product-model {
+    font-weight: 700;
+    font-size: 1.18rem;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+    margin-top: 0.6rem;
+    margin-bottom: 0.15rem;
+}
+
+.product-price {
+    font-weight: 800;
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+}
+
+.btn-premium-detail {
+    border-radius: 999px;
+    padding: 0.45rem 1.1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: #0f172a;
+    color: #ffffff;
+    border: none;
+    transition: all 0.2s ease;
+}
+
+    .btn-premium-detail:hover {
+        background: #2563eb;
+        color: #ffffff;
+        transform: scale(1.03);
+    }
