@@ -1,5 +1,4 @@
-﻿
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Pagina_web.Models
@@ -22,5 +21,7 @@ namespace Pagina_web.Models
 
         [Column(TypeName = "decimal(18,2)")]
         public decimal Total { get; set; }
+
+        public string Estado { get; set; } = "Completada";
     }
 }

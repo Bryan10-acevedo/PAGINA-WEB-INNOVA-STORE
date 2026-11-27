@@ -1,10 +1,11 @@
 ﻿@model Pagina_web.Data.DatosTienda
 @{
     ViewData["Title"] = "Panel Administrativo";
-    decimal totalVentas = Model.Ventas.Sum(v => v.Total);
+    var ventasCompletadas = Model.Ventas.Where(v => v.Estado != "Anulada").ToList();
+    decimal totalVentas = ventasCompletadas.Sum(v => v.Total);
     decimal valorInventario = Model.Telefonos.Sum(t => t.Precio * t.Stock);
     int totalEquipos = Model.Telefonos.Sum(t => t.Stock);
-    decimal totalNomina = Model.Empleados.Sum(e => e.SalarioNeto);
+    decimal totalNomina = Model.Empleados.Sum(e => e.SalarioBase + e.Bonos + (ventasCompletadas.Where(v => v.EmpleadoId == e.Id).Sum(v => v.Total) * 0.03m) - e.Deducciones);
     int? telPreseleccionado = ViewBag.TelefonoSeleccionado as int?;
     string tabActiva = TempData["TabActiva"]?.ToString() ?? "ventas";
 }
@@ -54,7 +55,7 @@
                 <div class="card-body">
                     <small class="text-uppercase opacity-75">Ingresos por Ventas</small>
                     <h3 class="fw-bold mt-1 mb-0">$@totalVentas.ToString("N2")</h3>
-                    <small>@Model.Ventas.Count ventas cerradas</small>
+                    <small>@ventasCompletadas.Count ventas activas</small>
                 </div>
             </div>
         </div>
@@ -101,7 +102,7 @@
     </ul>
 
     <div class="tab-content">
-        <!-- PESTAÑA 1: VENTAS Y CAJA CON BUSCADOR INSTANTÁNEO -->
+        <!-- PESTAÑA 1: VENTAS Y CAJA (REGISTRAR, BUSCAR, EDITAR Y ANULAR) -->
         <div class="tab-pane fade @(tabActiva == "ventas" ? "show active" : "")" id="tab-ventas">
             <div id="seccion-ventas" class="card shadow-sm mb-4 @(telPreseleccionado != null ? "border-success border-2" : "border-0")">
                 <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
@@ -119,7 +120,7 @@
                                 @foreach (var t in Model.Telefonos.Where(x => x.Stock > 0))
                                 {
                                     <option value="@t.Id" selected="@(telPreseleccionado != null && telPreseleccionado == t.Id)">
-                                        @t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2")
+                                        @t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2") [Stock: @t.Stock]
                                     </option>
                                 }
                             </select>
@@ -147,9 +148,8 @@
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span class="fw-bold">Historial de Ventas</span>
-                    <!-- 1. Buscador instantáneo en la tabla de ventas -->
                     <div style="width: 280px;">
-                        <input type="text" id="buscador-ventas" class="form-control form-control-sm" placeholder="Buscar en ventas..." />
+                        <input type="text" id="buscador-ventas" class="form-control form-control-sm" placeholder="Buscar por equipo, vendedor o fecha..." />
                     </div>
                 </div>
                 <div class="table-responsive">
@@ -159,27 +159,41 @@
                                 <th>#</th>
                                 <th>Fecha</th>
                                 <th>Equipo</th>
+                                <th>Cant.</th>
                                 <th>Vendedor</th>
                                 <th>Total</th>
-                                <th class="text-end">Comprobante</th>
+                                <th>Estado</th>
+                                <th class="text-end">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="tabla-ventas-body">
                             @if (!Model.Ventas.Any())
                             {
-                                <tr id="fila-sin-ventas"><td colspan="6" class="text-center text-muted py-3">Aún no hay ventas registradas.</td></tr>
+                                <tr id="fila-sin-ventas"><td colspan="8" class="text-center text-muted py-3">Aún no hay ventas registradas.</td></tr>
                             }
                             @foreach (var v in Model.Ventas.OrderByDescending(x => x.Fecha))
                             {
+                                bool anulada = v.Estado == "Anulada";
                                 decimal precioUnitario = v.Cantidad > 0 ? v.Total / v.Cantidad : v.Total;
-                                string textoBusq = $"{v.Id} {v.Fecha:dd/MM/yyyy HH:mm} {v.Telefono?.Marca} {v.Telefono?.Modelo} {v.Empleado?.NombreCompleto} {v.Total}".ToLower();
-                                <tr class="fila-venta" data-busqueda="@textoBusq">
+                                string textoBusq = $"{v.Id} {v.Fecha:dd/MM/yyyy HH:mm} {v.Telefono?.Marca} {v.Telefono?.Modelo} {v.Empleado?.NombreCompleto} {v.Total} {v.Estado}".ToLower();
+                                <tr class="fila-venta @(anulada ? "table-secondary text-muted" : "")" data-busqueda="@textoBusq">
                                     <td>@v.Id</td>
                                     <td>@v.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
                                     <td>@v.Telefono?.Marca @v.Telefono?.Modelo</td>
+                                    <td>@v.Cantidad</td>
                                     <td>@v.Empleado?.NombreCompleto</td>
-                                    <td class="fw-bold text-success">$@v.Total.ToString("N2")</td>
-                                    <td class="text-end">
+                                    <td class="fw-bold @(anulada ? "text-decoration-line-through text-muted" : "text-success")">$@v.Total.ToString("N2")</td>
+                                    <td>
+                                        @if (anulada)
+                                        {
+                                            <span class="badge bg-danger">Anulada</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success">Completada</span>
+                                        }
+                                    </td>
+                                    <td class="text-end text-nowrap">
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-dark btn-recibo"
                                                 data-bs-toggle="modal"
@@ -191,8 +205,28 @@
                                                 data-cantidad="@v.Cantidad"
                                                 data-unitario="@precioUnitario.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
                                                 data-total="@v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
-                                            Ver Recibo
+                                            Recibo
                                         </button>
+
+                                        @if (!anulada)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-warning text-dark btn-editar-venta"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalEditarVenta"
+                                                    data-id="@v.Id"
+                                                    data-telefonoid="@v.TelefonoId"
+                                                    data-empleadoid="@v.EmpleadoId"
+                                                    data-cantidad="@v.Cantidad">
+                                                Editar
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    data-id="@v.Id"
+                                                    onclick="confirmarAnularVenta(this)">
+                                                Anular
+                                            </button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -202,7 +236,7 @@
             </div>
         </div>
 
-        <!-- PESTAÑA 2: INVENTARIO DE TELÉFONOS CON INDICADORES VISUALES -->
+        <!-- PESTAÑA 2: INVENTARIO DE TELÉFONOS CON BUSCADOR -->
         <div class="tab-pane fade @(tabActiva == "inventario" ? "show active" : "")" id="tab-inventario">
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-bold">Agregar Nuevo Modelo</div>
@@ -240,6 +274,12 @@
             </div>
 
             <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-bold">Catálogo en Inventario</span>
+                    <div style="width: 280px;">
+                        <input type="text" id="buscador-inventario" class="form-control form-control-sm" placeholder="Buscar por marca, modelo o capacidad..." />
+                    </div>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -257,7 +297,8 @@
                         <tbody>
                             @foreach (var tel in Model.Telefonos)
                             {
-                                <tr>
+                                string busqTel = $"{tel.Marca} {tel.Modelo} {tel.Almacenamiento} {tel.Precio}".ToLower();
+                                <tr class="fila-inventario" data-busqueda="@busqTel">
                                     <td style="width: 65px;">
                                         <img src="@tel.ImagenUrl" alt="@tel.Modelo" class="rounded border bg-light p-1" style="width: 48px; height: 48px; object-fit: contain;" />
                                     </td>
@@ -266,7 +307,6 @@
                                     <td>@tel.Almacenamiento</td>
                                     <td>$@tel.Precio.ToString("N2")</td>
                                     <td>
-                                        <!-- 3. Indicador visual dinámico según el stock -->
                                         @if (tel.Stock == 0)
                                         {
                                             <span class="badge bg-danger"><span class="spinner-grow spinner-grow-sm me-1" style="width: 8px; height: 8px;"></span>Agotado</span>
@@ -316,7 +356,7 @@
             </div>
         </div>
 
-        <!-- PESTAÑA 3: EMPLEADOS Y SALARIOS -->
+        <!-- PESTAÑA 3: EMPLEADOS Y SALARIOS CON BUSCADOR -->
         <div class="tab-pane fade @(tabActiva == "salarios" ? "show active" : "")" id="tab-salarios">
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white fw-bold">Registrar Nuevo Empleado</div>
@@ -339,6 +379,12 @@
             </div>
 
             <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span class="fw-bold">Nómina de Empleados</span>
+                    <div style="width: 280px;">
+                        <input type="text" id="buscador-empleados" class="form-control form-control-sm" placeholder="Buscar empleado por nombre o cargo..." />
+                    </div>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -355,9 +401,11 @@
                         <tbody>
                             @foreach (var emp in Model.Empleados)
                             {
-                                decimal comisionVentas = Model.Ventas.Where(v => v.EmpleadoId == emp.Id).Sum(v => v.Total) * 0.03m;
+                                var ventasEmp = ventasCompletadas.Where(v => v.EmpleadoId == emp.Id).ToList();
+                                decimal comisionVentas = ventasEmp.Sum(v => v.Total) * 0.03m;
                                 decimal salarioNetoReal = emp.SalarioBase + emp.Bonos + comisionVentas - emp.Deducciones;
-                                <tr>
+                                string busqEmp = $"{emp.NombreCompleto} {emp.Cargo}".ToLower();
+                                <tr class="fila-empleado" data-busqueda="@busqEmp">
                                     <td class="fw-semibold">@emp.NombreCompleto</td>
                                     <td>@emp.Cargo</td>
                                     <td style="width: 120px;">
@@ -365,14 +413,14 @@
                                     </td>
                                     <td>
                                         <span class="badge bg-success fs-6">+$@comisionVentas.ToString("N2")</span>
-                                        <small class="text-muted d-block">(@Model.Ventas.Count(v => v.EmpleadoId == emp.Id) ventas)</small>
+                                        <small class="text-muted d-block">(@ventasEmp.Count ventas)</small>
                                     </td>
                                     <td style="width: 120px;">
                                         <input type="number" step="0.01" id="sal-ded-@emp.Id" value="@emp.Deducciones.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
                                     </td>
                                     <td class="fw-bold text-primary fs-6">$@salarioNetoReal.ToString("N2")</td>
                                     <td class="text-end text-nowrap">
-                                        <input type="hidden" id="sal-bonos-@emp.Id" value="@(emp.Bonos + comisionVentas)" />
+                                        <input type="hidden" id="sal-bonos-@emp.Id" value="@emp.Bonos.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
                                         <button type="button" class="btn btn-sm btn-success" onclick="enviarGuardarSalario(@emp.Id)">Guardar</button>
                                         <button type="button"
                                                 class="btn btn-sm btn-outline-warning text-dark btn-editar-emp"
@@ -411,6 +459,10 @@
     <input type="hidden" name="id" id="hidden-del-tel-id" />
 </form>
 
+<form id="form-anular-venta" asp-action="AnularVenta" method="post" class="d-none">
+    <input type="hidden" name="id" id="hidden-anular-venta-id" />
+</form>
+
 <form id="form-guardar-salario" asp-action="ActualizarSalario" method="post" class="d-none">
     <input type="hidden" name="id" id="hidden-sal-id" />
     <input type="hidden" name="salarioBase" id="hidden-sal-base" />
@@ -421,6 +473,49 @@
 <form id="form-eliminar-emp" asp-action="EliminarEmpleado" method="post" class="d-none">
     <input type="hidden" name="id" id="hidden-del-emp-id" />
 </form>
+
+<!-- MODAL EDITAR VENTA -->
+<div class="modal fade" id="modalEditarVenta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="EditarVenta" method="post">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold">Editar Venta #<span id="edit-venta-titulo"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="id" id="edit-venta-id" />
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Teléfono</label>
+                        <select name="telefonoId" id="edit-venta-telefono" class="form-select" required>
+                            @foreach (var t in Model.Telefonos)
+                            {
+                                <option value="@t.Id">@t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Vendedor</label>
+                        <select name="empleadoId" id="edit-venta-empleado" class="form-select" required>
+                            @foreach (var e in Model.Empleados)
+                            {
+                                <option value="@e.Id">@e.NombreCompleto</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Cantidad</label>
+                        <input type="number" name="cantidad" id="edit-venta-cantidad" min="1" class="form-control" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <!-- MODAL RECIBO -->
 <div class="modal fade" id="modalRecibo" tabindex="-1" aria-hidden="true">
@@ -579,7 +674,6 @@
 
 @section Scripts {
     <script>
-        // Ocultar automáticamente las notificaciones Toasts después de 3.5 segundos
         window.addEventListener('DOMContentLoaded', () => {
             const toasts = document.querySelectorAll('.toast');
             toasts.forEach(t => {
@@ -588,25 +682,22 @@
             });
         });
 
-        // Buscador instantáneo en la tabla de ventas del panel
-        const inputBuscadorVentas = document.getElementById('buscador-ventas');
-        if (inputBuscadorVentas) {
-            inputBuscadorVentas.addEventListener('input', () => {
-                const texto = inputBuscadorVentas.value.trim().toLowerCase();
-                const filas = document.querySelectorAll('.fila-venta');
-                let visibles = 0;
-
-                filas.forEach(fila => {
-                    const dataBusq = fila.getAttribute('data-busqueda');
-                    if (texto === '' || dataBusq.includes(texto)) {
-                        fila.style.display = '';
-                        visibles++;
-                    } else {
-                        fila.style.display = 'none';
-                    }
+        // Función reutilizable para buscadores instantáneos en Ventas, Inventario y Empleados
+        function activarBuscador(inputId, selectorFilas) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            input.addEventListener('input', () => {
+                const texto = input.value.trim().toLowerCase();
+                document.querySelectorAll(selectorFilas).forEach(fila => {
+                    const dataBusq = fila.getAttribute('data-busqueda') || '';
+                    fila.style.display = (texto === '' || dataBusq.includes(texto)) ? '' : 'none';
                 });
             });
         }
+
+        activarBuscador('buscador-ventas', '.fila-venta');
+        activarBuscador('buscador-inventario', '.fila-inventario');
+        activarBuscador('buscador-empleados', '.fila-empleado');
 
         function enviarSumarStock(id) {
             const cant = document.getElementById('sumar-cant-' + id).value;
@@ -624,6 +715,14 @@
             }
         }
 
+        function confirmarAnularVenta(btn) {
+            const id = btn.getAttribute('data-id');
+            if (confirm('¿Seguro que deseas anular la venta #' + id + '? Las unidades volverán al inventario.')) {
+                document.getElementById('hidden-anular-venta-id').value = id;
+                document.getElementById('form-anular-venta').submit();
+            }
+        }
+
         function enviarGuardarSalario(id) {
             document.getElementById('hidden-sal-id').value = id;
             document.getElementById('hidden-sal-base').value = document.getElementById('sal-base-' + id).value;
@@ -632,14 +731,26 @@
             document.getElementById('form-guardar-salario').submit();
         }
 
+        // CORREGIDO: apunta al identificador real del formulario 'form-eliminar-emp'
         function confirmarEliminarEmp(btn) {
             const id = btn.getAttribute('data-id');
             const nombre = btn.getAttribute('data-nombre');
-            if (confirm('¿Seguro que deseas eliminar a ' + nombre + '?')) {
+            if (confirm('¿Seguro que deseas dar de baja a ' + nombre + '?')) {
                 document.getElementById('hidden-del-emp-id').value = id;
-                document.getElementById('form-eliminar-emp-id').submit(); // Corregido de respaldo
+                document.getElementById('form-eliminar-emp').submit();
             }
         }
+
+        document.querySelectorAll('.btn-editar-venta').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-id');
+                document.getElementById('edit-venta-titulo').textContent = id;
+                document.getElementById('edit-venta-id').value = id;
+                document.getElementById('edit-venta-telefono').value = btn.getAttribute('data-telefonoid');
+                document.getElementById('edit-venta-empleado').value = btn.getAttribute('data-empleadoid');
+                document.getElementById('edit-venta-cantidad').value = btn.getAttribute('data-cantidad');
+            });
+        });
 
         const inputEditImagen = document.getElementById('edit-tel-imagen');
         const previewEditImagen = document.getElementById('edit-tel-preview');

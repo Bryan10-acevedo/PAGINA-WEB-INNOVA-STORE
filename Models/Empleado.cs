@@ -26,6 +26,8 @@ namespace Pagina_web.Models
         [Column(TypeName = "decimal(18,2)")]
         public decimal Deducciones { get; set; } = 0;
 
+        public bool Activo { get; set; } = true;
+
         [NotMapped]
         [Display(Name = "Salario Neto")]
         public decimal SalarioNeto => SalarioBase + Bonos - Deducciones;

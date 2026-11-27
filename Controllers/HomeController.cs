@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Pagina_web.Data;
 using Pagina_web.Models;
 
@@ -6,11 +7,11 @@ namespace Pagina_web.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly TiendaStorage _storage;
+        private readonly AppDbContext _context;
 
-        public HomeController(TiendaStorage storage)
+        public HomeController(AppDbContext context)
         {
-            _storage = storage;
+            _context = context;
         }
 
         private bool EstaAutenticado()
@@ -50,8 +51,10 @@ namespace Pagina_web.Controllers
         // --- CATÁLOGO PÚBLICO ---
         public IActionResult Index()
         {
-            var datos = _storage.LeerDatos();
-            return View(datos.Telefonos);
+            var telefonos = _context.Telefonos
+                .Where(t => t.Activo)
+                .ToList();
+            return View(telefonos);
         }
 
         // --- PANEL PRIVADO ---
@@ -61,11 +64,22 @@ namespace Pagina_web.Controllers
                 return RedirectToAction(nameof(Login));
 
             ViewBag.TelefonoSeleccionado = telefonoId;
-            var datos = _storage.LeerDatos();
+
+            var datos = new DatosTienda
+            {
+                Telefonos = _context.Telefonos.Where(t => t.Activo).ToList(),
+                Empleados = _context.Empleados.Where(e => e.Activo).ToList(),
+                Ventas = _context.Ventas
+                    .Include(v => v.Telefono)
+                    .Include(v => v.Empleado)
+                    .OrderByDescending(v => v.Fecha)
+                    .ToList()
+            };
+
             return View(datos);
         }
 
-        // --- ACCIONES DE INVENTARIO ---
+        // --- ACCIONES DE INVENTARIO (CRUD SQL SERVER) ---
         [HttpPost]
         public IActionResult AgregarTelefono(Telefono nuevo)
         {
@@ -73,7 +87,10 @@ namespace Pagina_web.Controllers
 
             if (!string.IsNullOrWhiteSpace(nuevo.Modelo))
             {
-                _storage.AgregarTelefono(nuevo);
+                nuevo.Activo = true;
+                nuevo.ImagenUrl ??= string.Empty;
+                _context.Telefonos.Add(nuevo);
+                _context.SaveChanges();
                 TempData["Mensaje"] = $"Teléfono {nuevo.Marca} {nuevo.Modelo} agregado al inventario.";
             }
             TempData["TabActiva"] = "inventario";
@@ -85,10 +102,17 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            if (!string.IsNullOrWhiteSpace(editado.Modelo))
+            var tel = _context.Telefonos.Find(editado.Id);
+            if (tel != null && !string.IsNullOrWhiteSpace(editado.Modelo))
             {
-                _storage.EditarTelefono(editado);
-                TempData["Mensaje"] = $"Datos de {editado.Marca} {editado.Modelo} actualizados.";
+                tel.Marca = editado.Marca;
+                tel.Modelo = editado.Modelo;
+                tel.Almacenamiento = editado.Almacenamiento;
+                tel.Precio = editado.Precio;
+                tel.Stock = editado.Stock;
+                tel.ImagenUrl = editado.ImagenUrl ?? string.Empty;
+                _context.SaveChanges();
+                TempData["Mensaje"] = $"Datos de {tel.Marca} {tel.Modelo} actualizados.";
             }
             TempData["TabActiva"] = "inventario";
             return RedirectToAction(nameof(Panel));
@@ -99,8 +123,18 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            _storage.EliminarTelefono(id);
-            TempData["Mensaje"] = "Teléfono eliminado del inventario.";
+            var tel = _context.Telefonos.Find(id);
+            if (tel != null)
+            {
+                bool tieneVentas = _context.Ventas.Any(v => v.TelefonoId == id);
+                if (tieneVentas)
+                    tel.Activo = false;
+                else
+                    _context.Telefonos.Remove(tel);
+
+                _context.SaveChanges();
+                TempData["Mensaje"] = "Teléfono eliminado del inventario.";
+            }
             TempData["TabActiva"] = "inventario";
             return RedirectToAction(nameof(Panel));
         }
@@ -110,29 +144,128 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            _storage.SumarStock(id, cantidad);
-            TempData["Mensaje"] = "Stock actualizado correctamente.";
+            var tel = _context.Telefonos.Find(id);
+            if (tel != null && cantidad > 0)
+            {
+                tel.Stock += cantidad;
+                _context.SaveChanges();
+                TempData["Mensaje"] = "Stock actualizado correctamente.";
+            }
             TempData["TabActiva"] = "inventario";
             return RedirectToAction(nameof(Panel));
         }
 
-        // --- ACCIONES DE VENTAS ---
+        // --- ACCIONES DE VENTAS (REGISTRAR, EDITAR, ANULAR) ---
         [HttpPost]
         public IActionResult RegistrarVenta(int telefonoId, int empleadoId, int cantidad)
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            bool exito = _storage.RegistrarVenta(telefonoId, empleadoId, cantidad);
-            if (exito)
-                TempData["Mensaje"] = "Venta registrada. Se descontó el stock y se sumó la comisión al vendedor.";
+            var tel = _context.Telefonos.FirstOrDefault(t => t.Id == telefonoId && t.Activo);
+            var emp = _context.Empleados.FirstOrDefault(e => e.Id == empleadoId && e.Activo);
+
+            if (tel != null && emp != null && cantidad > 0 && tel.Stock >= cantidad)
+            {
+                tel.Stock -= cantidad;
+
+                var venta = new Venta
+                {
+                    Fecha = DateTime.Now,
+                    TelefonoId = telefonoId,
+                    EmpleadoId = empleadoId,
+                    Cantidad = cantidad,
+                    Total = tel.Precio * cantidad,
+                    Estado = "Completada"
+                };
+
+                _context.Ventas.Add(venta);
+                _context.SaveChanges();
+                TempData["Mensaje"] = "Venta registrada en SQL Server y stock descontado.";
+            }
             else
+            {
                 TempData["Error"] = "No se pudo registrar la venta (verifica que haya stock disponible).";
+            }
 
             TempData["TabActiva"] = "ventas";
             return RedirectToAction(nameof(Panel));
         }
 
-        // --- ACCIONES DE EMPLEADOS ---
+        [HttpPost]
+        public IActionResult EditarVenta(int id, int telefonoId, int empleadoId, int cantidad)
+        {
+            if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
+
+            var venta = _context.Ventas.FirstOrDefault(v => v.Id == id);
+            if (venta == null || venta.Estado == "Anulada")
+            {
+                TempData["Error"] = "No se puede editar una venta inexistente o anulada.";
+                TempData["TabActiva"] = "ventas";
+                return RedirectToAction(nameof(Panel));
+            }
+
+            var telAnterior = _context.Telefonos.Find(venta.TelefonoId);
+            var telNuevo = _context.Telefonos.Find(telefonoId);
+            var empNuevo = _context.Empleados.Find(empleadoId);
+
+            if (telAnterior == null || telNuevo == null || empNuevo == null || cantidad <= 0)
+            {
+                TempData["Error"] = "Datos inválidos para editar la venta.";
+                TempData["TabActiva"] = "ventas";
+                return RedirectToAction(nameof(Panel));
+            }
+
+            int stockDisponible = (venta.TelefonoId == telefonoId)
+                ? telNuevo.Stock + venta.Cantidad
+                : telNuevo.Stock;
+
+            if (stockDisponible < cantidad)
+            {
+                TempData["Error"] = $"Stock insuficiente. Disponible para este cambio: {stockDisponible} unid.";
+                TempData["TabActiva"] = "ventas";
+                return RedirectToAction(nameof(Panel));
+            }
+
+            // Devolver stock anterior y descontar el nuevo
+            telAnterior.Stock += venta.Cantidad;
+            telNuevo.Stock -= cantidad;
+
+            venta.TelefonoId = telefonoId;
+            venta.EmpleadoId = empleadoId;
+            venta.Cantidad = cantidad;
+            venta.Total = telNuevo.Precio * cantidad;
+
+            _context.SaveChanges();
+            TempData["Mensaje"] = $"Venta #{venta.Id} actualizada y stock ajustado.";
+            TempData["TabActiva"] = "ventas";
+            return RedirectToAction(nameof(Panel));
+        }
+
+        [HttpPost]
+        public IActionResult AnularVenta(int id)
+        {
+            if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
+
+            var venta = _context.Ventas.FirstOrDefault(v => v.Id == id);
+            if (venta != null && venta.Estado != "Anulada")
+            {
+                venta.Estado = "Anulada";
+
+                var tel = _context.Telefonos.Find(venta.TelefonoId);
+                if (tel != null)
+                {
+                    tel.Stock += venta.Cantidad;
+                }
+
+                _context.SaveChanges();
+                TempData["Mensaje"] = $"Venta #{venta.Id} anulada y {venta.Cantidad} unidad(es) devueltas al stock.";
+            }
+
+            TempData["TabActiva"] = "ventas";
+            return RedirectToAction(nameof(Panel));
+        }
+
+        // --- ACCIONES DE EMPLEADOS (CRUD SQL SERVER) ---
         [HttpPost]
         public IActionResult AgregarEmpleado(Empleado nuevo)
         {
@@ -140,7 +273,9 @@ namespace Pagina_web.Controllers
 
             if (!string.IsNullOrWhiteSpace(nuevo.NombreCompleto))
             {
-                _storage.AgregarEmpleado(nuevo);
+                nuevo.Activo = true;
+                _context.Empleados.Add(nuevo);
+                _context.SaveChanges();
                 TempData["Mensaje"] = $"Empleado {nuevo.NombreCompleto} registrado.";
             }
             TempData["TabActiva"] = "salarios";
@@ -152,9 +287,12 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            if (!string.IsNullOrWhiteSpace(nombreCompleto))
+            var emp = _context.Empleados.Find(id);
+            if (emp != null && !string.IsNullOrWhiteSpace(nombreCompleto))
             {
-                _storage.EditarEmpleado(id, nombreCompleto, cargo);
+                emp.NombreCompleto = nombreCompleto;
+                emp.Cargo = cargo;
+                _context.SaveChanges();
                 TempData["Mensaje"] = $"Información de {nombreCompleto} actualizada.";
             }
             TempData["TabActiva"] = "salarios";
@@ -166,8 +304,18 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            _storage.EliminarEmpleado(id);
-            TempData["Mensaje"] = "Empleado dado de baja del sistema.";
+            var emp = _context.Empleados.Find(id);
+            if (emp != null)
+            {
+                bool tieneVentas = _context.Ventas.Any(v => v.EmpleadoId == id);
+                if (tieneVentas)
+                    emp.Activo = false;
+                else
+                    _context.Empleados.Remove(emp);
+
+                _context.SaveChanges();
+                TempData["Mensaje"] = "Empleado dado de baja del sistema.";
+            }
             TempData["TabActiva"] = "salarios";
             return RedirectToAction(nameof(Panel));
         }
@@ -177,8 +325,15 @@ namespace Pagina_web.Controllers
         {
             if (!EstaAutenticado()) return RedirectToAction(nameof(Login));
 
-            _storage.ActualizarSalario(id, salarioBase, bonos, deducciones);
-            TempData["Mensaje"] = "Salario y ajustes actualizados.";
+            var emp = _context.Empleados.Find(id);
+            if (emp != null)
+            {
+                emp.SalarioBase = salarioBase;
+                emp.Bonos = bonos;
+                emp.Deducciones = deducciones;
+                _context.SaveChanges();
+                TempData["Mensaje"] = "Salario y ajustes actualizados.";
+            }
             TempData["TabActiva"] = "salarios";
             return RedirectToAction(nameof(Panel));
         }
