@@ -1,591 +1,1182 @@
-﻿@model Pagina_web.Data.DatosTienda
+﻿@using Pagina_web.Models
 @{
     ViewData["Title"] = "Panel Administrativo";
-    var ventasCompletadas = Model.Ventas.Where(v => v.Estado != "Anulada").ToList();
-    decimal totalVentas = ventasCompletadas.Sum(v => v.Total);
-    decimal valorInventario = Model.Telefonos.Sum(t => t.Precio * t.Stock);
-    int totalEquipos = Model.Telefonos.Sum(t => t.Stock);
-    decimal totalNomina = Model.Empleados.Sum(e => e.SalarioBase + e.Bonos + (ventasCompletadas.Where(v => v.EmpleadoId == e.Id).Sum(v => v.Total) * 0.03m) - e.Deducciones);
-    int? telPreseleccionado = ViewBag.TelefonoSeleccionado as int?;
-    string tabActiva = TempData["TabActiva"]?.ToString() ?? "ventas";
+    var marcas = ViewBag.Marcas as List<Marca> ?? new List<Marca>();
+    var telefonos = ViewBag.Telefonos as List<Telefono> ?? new List<Telefono>();
+    var empleados = ViewBag.Empleados as List<Empleado> ?? new List<Empleado>();
+    var clientes = ViewBag.Clientes as List<Cliente> ?? new List<Cliente>();
+    var proveedores = ViewBag.Proveedores as List<Proveedor> ?? new List<Proveedor>();
+    var ventas = ViewBag.Ventas as List<Venta> ?? new List<Venta>();
+    var compras = ViewBag.Compras as List<Compra> ?? new List<Compra>();
+    var garantias = ViewBag.Garantias as List<Garantia> ?? new List<Garantia>();
+
+    var tabActiva = TempData["TabActiva"]?.ToString() ?? (ViewBag.TelefonoPreseleccionado != null ? "ventas" : "dashboard");
+    var ventasActivas = ventas.Where(v => !v.Anulada).ToList();
+    decimal ingresosTotales = ventasActivas.Sum(v => v.Total);
+    decimal valorInventario = telefonos.Sum(t => t.Precio * t.Stock);
+    int stockTotal = telefonos.Sum(t => t.Stock);
+    decimal totalNomina = empleados.Sum(e => e.SalarioBase + e.Bonos - e.Deducciones);
+    int garantiasPendientes = garantias.Count(g => g.Estado != "Entregado");
 }
 
-<div class="container py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<div class="container-fluid px-4 py-4">
+    <!-- Encabezado -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 p-3 rounded-4 bg-dark text-white shadow-sm">
         <div>
-            <h1 class="h2 fw-bold mb-0">INNNOVA STORE — Panel Administrativo</h1>
-            <p class="text-muted mb-0">Administración general de ventas, inventario y salarios</p>
+            <span class="badge bg-primary mb-1">ERP & PUNTO DE VENTA</span>
+            <h4 class="mb-0 fw-bold">INNOVA STORE — Panel Administrativo</h4>
         </div>
         <div class="d-flex gap-2">
-            <a asp-action="Index" class="btn btn-outline-dark btn-sm">Ver Tienda Pública</a>
-            <a asp-action="Logout" class="btn btn-danger btn-sm">Cerrar Sesión</a>
+            <a asp-action="Index" class="btn btn-outline-light btn-sm rounded-pill px-3">Ver Catálogo Público</a>
+            <a asp-action="Logout" class="btn btn-danger btn-sm rounded-pill px-3">Cerrar Sesión</a>
         </div>
     </div>
 
-    <!-- NOTIFICACIONES FLOTANTES (TOASTS) -->
-    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100;">
-        @if (TempData["Mensaje"] != null)
-        {
-            <div id="toastExito" class="toast align-items-center text-white bg-success border-0 shadow-lg show" role="alert" aria-live="assertive" aria-atomic="true">
-                <div class="d-flex">
-                    <div class="toast-body fw-semibold">
-                        @TempData["Mensaje"]
-                    </div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
-                </div>
-            </div>
-        }
-        @if (TempData["Error"] != null)
-        {
-            <div id="toastError" class="toast align-items-center text-white bg-danger border-0 shadow-lg show" role="alert" aria-live="assertive" aria-atomic="true">
-                <div class="d-flex">
-                    <div class="toast-body fw-semibold">
-                        @TempData["Error"]
-                    </div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
-                </div>
-            </div>
-        }
-    </div>
+    <!-- Alertas de Validación y Confirmación -->
+    @if (TempData["Mensaje"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm" role="alert">
+            <strong>Operación exitosa:</strong> @TempData["Mensaje"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm" role="alert">
+            <strong>Validación del sistema:</strong> @TempData["Error"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
 
-    <!-- Tarjetas de Resumen General -->
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4">
-        <div class="col">
-            <div class="card border-0 shadow-sm bg-success text-white h-100">
-                <div class="card-body">
-                    <small class="text-uppercase opacity-75">Ingresos por Ventas</small>
-                    <h3 class="fw-bold mt-1 mb-0">$@totalVentas.ToString("N2")</h3>
-                    <small>@ventasCompletadas.Count ventas activas</small>
-                </div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card border-0 shadow-sm bg-primary text-white h-100">
-                <div class="card-body">
-                    <small class="text-uppercase opacity-75">Valor en Inventario</small>
-                    <h3 class="fw-bold mt-1 mb-0">$@valorInventario.ToString("N2")</h3>
-                    <small>@totalEquipos teléfonos disponibles</small>
-                </div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card border-0 shadow-sm bg-dark text-white h-100">
-                <div class="card-body">
-                    <small class="text-uppercase opacity-75">Nómina a Pagar</small>
-                    <h3 class="fw-bold mt-1 mb-0">$@totalNomina.ToString("N2")</h3>
-                    <small>@Model.Empleados.Count empleados activos</small>
-                </div>
-            </div>
-        </div>
-        <div class="col">
-            <div class="card border-0 shadow-sm bg-warning text-dark h-100">
-                <div class="card-body">
-                    <small class="text-uppercase fw-semibold">Stock Bajo (&le; 5)</small>
-                    <h3 class="fw-bold mt-1 mb-0">@Model.Telefonos.Count(t => t.Stock <= 5) modelos</h3>
-                    <small>Revisar reposición</small>
-                </div>
+    <!-- MENÚ DE NAVEGACIÓN (DASHBOARD + 3 INTERMEDIOS + 5 BÁSICOS) -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-3">
+            <div class="d-flex flex-wrap align-items-center gap-2" id="menuPrincipal">
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-bold nav-modulo @(tabActiva == "dashboard" ? "btn-dark" : "btn-outline-dark")" data-grupo="dark" data-target="dashboard">
+                    Dashboard & Analítica
+                </button>
+
+                <span class="text-muted small fw-bold ms-2">INTERMEDIOS (3):</span>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "ventas" ? "btn-primary" : "btn-outline-primary")" data-grupo="primary" data-target="ventas">
+                    1. Ventas y Caja
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "compras" ? "btn-primary" : "btn-outline-primary")" data-grupo="primary" data-target="compras">
+                    2. Compras a Proveedor
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "garantias" ? "btn-primary" : "btn-outline-primary")" data-grupo="primary" data-target="garantias">
+                    3. Garantías y Soporte
+                </button>
+
+                <span class="text-muted small fw-bold ms-2">BÁSICOS CRUD (5):</span>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "inventario" ? "btn-secondary" : "btn-outline-secondary")" data-grupo="secondary" data-target="inventario">
+                    1. Teléfonos
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "empleados" ? "btn-secondary" : "btn-outline-secondary")" data-grupo="secondary" data-target="empleados">
+                    2. Empleados
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "clientes" ? "btn-secondary" : "btn-outline-secondary")" data-grupo="secondary" data-target="clientes">
+                    3. Clientes
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "proveedores" ? "btn-secondary" : "btn-outline-secondary")" data-grupo="secondary" data-target="proveedores">
+                    4. Proveedores
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold nav-modulo @(tabActiva == "marcas" ? "btn-secondary" : "btn-outline-secondary")" data-grupo="secondary" data-target="marcas">
+                    5. Marcas
+                </button>
             </div>
         </div>
     </div>
 
-    <!-- Pestañas -->
-    <ul class="nav nav-tabs mb-4" id="panelTabs" role="tablist">
-        <li class="nav-item">
-            <button class="nav-link fw-semibold @(tabActiva == "ventas" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-ventas" type="button">Ventas y Caja</button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link fw-semibold @(tabActiva == "inventario" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-inventario" type="button">Inventario Teléfonos</button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link fw-semibold @(tabActiva == "salarios" ? "active" : "")" data-bs-toggle="tab" data-bs-target="#tab-salarios" type="button">Empleados y Salarios</button>
-        </li>
-    </ul>
-
-    <div class="tab-content">
-        <!-- PESTAÑA 1: VENTAS Y CAJA (REGISTRAR, BUSCAR, EDITAR Y ANULAR) -->
-        <div class="tab-pane fade @(tabActiva == "ventas" ? "show active" : "")" id="tab-ventas">
-            <div id="seccion-ventas" class="card shadow-sm mb-4 @(telPreseleccionado != null ? "border-success border-2" : "border-0")">
-                <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
-                    <span>Registrar Nueva Venta (Caja)</span>
-                    @if (telPreseleccionado != null)
-                    {
-                        <span class="badge bg-success">Equipo cargado desde el catálogo</span>
-                    }
-                </div>
-                <div class="card-body">
-                    <form asp-action="RegistrarVenta" method="post" class="row g-3 align-items-end">
-                        <div class="col-md-5">
-                            <label class="form-label small fw-semibold">Teléfono</label>
-                            <select name="telefonoId" class="form-select" required>
-                                @foreach (var t in Model.Telefonos.Where(x => x.Stock > 0))
-                                {
-                                    <option value="@t.Id" selected="@(telPreseleccionado != null && telPreseleccionado == t.Id)">
-                                        @t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2") [Stock: @t.Stock]
-                                    </option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Vendedor (3% comisión)</label>
-                            <select name="empleadoId" class="form-select" required>
-                                @foreach (var e in Model.Empleados)
-                                {
-                                    <option value="@e.Id">@e.NombreCompleto</option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold">Cantidad</label>
-                            <input type="number" name="cantidad" value="1" min="1" class="form-control" required />
-                        </div>
-                        <div class="col-md-1 text-end">
-                            <button type="submit" class="btn btn-success w-100 fw-bold">Vender</button>
-                        </div>
-                    </form>
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 0: DASHBOARD & CREATIVIDAD (KPIs + GRÁFICAS)      -->
+    <!-- ========================================================= -->
+    <div id="sec-dashboard" class="seccion-modulo @(tabActiva == "dashboard" ? "" : "d-none")">
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-success text-white h-100">
+                    <small class="opacity-75 text-uppercase">Ingresos por Ventas</small>
+                    <h3 class="fw-bold mb-0">$@ingresosTotales.ToString("N2")</h3>
+                    <small>@ventasActivas.Count ventas activas</small>
                 </div>
             </div>
-
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span class="fw-bold">Historial de Ventas</span>
-                    <div style="width: 280px;">
-                        <input type="text" id="buscador-ventas" class="form-control form-control-sm" placeholder="Buscar por equipo, vendedor o fecha..." />
-                    </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-primary text-white h-100">
+                    <small class="opacity-75 text-uppercase">Valor en Inventario</small>
+                    <h3 class="fw-bold mb-0">$@valorInventario.ToString("N2")</h3>
+                    <small>@stockTotal unidades disponibles</small>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>#</th>
-                                <th>Fecha</th>
-                                <th>Equipo</th>
-                                <th>Cant.</th>
-                                <th>Vendedor</th>
-                                <th>Total</th>
-                                <th>Estado</th>
-                                <th class="text-end">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tabla-ventas-body">
-                            @if (!Model.Ventas.Any())
-                            {
-                                <tr id="fila-sin-ventas"><td colspan="8" class="text-center text-muted py-3">Aún no hay ventas registradas.</td></tr>
-                            }
-                            @foreach (var v in Model.Ventas.OrderByDescending(x => x.Fecha))
-                            {
-                                bool anulada = v.Estado == "Anulada";
-                                decimal precioUnitario = v.Cantidad > 0 ? v.Total / v.Cantidad : v.Total;
-                                string textoBusq = $"{v.Id} {v.Fecha:dd/MM/yyyy HH:mm} {v.Telefono?.Marca} {v.Telefono?.Modelo} {v.Empleado?.NombreCompleto} {v.Total} {v.Estado}".ToLower();
-                                <tr class="fila-venta @(anulada ? "table-secondary text-muted" : "")" data-busqueda="@textoBusq">
-                                    <td>@v.Id</td>
-                                    <td>@v.Fecha.ToString("dd/MM/yyyy HH:mm")</td>
-                                    <td>@v.Telefono?.Marca @v.Telefono?.Modelo</td>
-                                    <td>@v.Cantidad</td>
-                                    <td>@v.Empleado?.NombreCompleto</td>
-                                    <td class="fw-bold @(anulada ? "text-decoration-line-through text-muted" : "text-success")">$@v.Total.ToString("N2")</td>
-                                    <td>
-                                        @if (anulada)
-                                        {
-                                            <span class="badge bg-danger">Anulada</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-success">Completada</span>
-                                        }
-                                    </td>
-                                    <td class="text-end text-nowrap">
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-dark btn-recibo"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#modalRecibo"
-                                                data-id="@v.Id"
-                                                data-fecha="@v.Fecha.ToString("dd/MM/yyyy hh:mm tt")"
-                                                data-equipo="@($"{v.Telefono?.Marca} {v.Telefono?.Modelo}")"
-                                                data-vendedor="@v.Empleado?.NombreCompleto"
-                                                data-cantidad="@v.Cantidad"
-                                                data-unitario="@precioUnitario.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-total="@v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
-                                            Recibo
-                                        </button>
-
-                                        @if (!anulada)
-                                        {
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-warning text-dark btn-editar-venta"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modalEditarVenta"
-                                                    data-id="@v.Id"
-                                                    data-telefonoid="@v.TelefonoId"
-                                                    data-empleadoid="@v.EmpleadoId"
-                                                    data-cantidad="@v.Cantidad">
-                                                Editar
-                                            </button>
-                                            <button type="button"
-                                                    class="btn btn-sm btn-outline-danger"
-                                                    data-id="@v.Id"
-                                                    onclick="confirmarAnularVenta(this)">
-                                                Anular
-                                            </button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-dark text-white h-100">
+                    <small class="opacity-75 text-uppercase">Nómina Total</small>
+                    <h3 class="fw-bold mb-0">$@totalNomina.ToString("N2")</h3>
+                    <small>@empleados.Count empleados activos</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 bg-warning text-dark h-100">
+                    <small class="text-uppercase fw-semibold">Garantías Activas</small>
+                    <h3 class="fw-bold mb-0">@garantiasPendientes tickets</h3>
+                    <small>@clientes.Count clientes / @proveedores.Count proveedores</small>
                 </div>
             </div>
         </div>
 
-        <!-- PESTAÑA 2: INVENTARIO DE TELÉFONOS CON BUSCADOR -->
-        <div class="tab-pane fade @(tabActiva == "inventario" ? "show active" : "")" id="tab-inventario">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-white fw-bold">Agregar Nuevo Modelo</div>
-                <div class="card-body">
-                    <form asp-action="AgregarTelefono" method="post" class="row g-3 align-items-end">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Marca</label>
-                            <input type="text" name="Marca" class="form-control" placeholder="Ej. Apple" required />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold mb-1">Modelo</label>
-                            <input type="text" name="Modelo" class="form-control" placeholder="Ej. iPhone 16 Pro" required />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Capacidad</label>
-                            <input type="text" name="Almacenamiento" class="form-control" placeholder="Ej. 256 GB" required />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Precio ($)</label>
-                            <input type="number" step="0.01" name="Precio" class="form-control" placeholder="0.00" required />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Stock Inicial</label>
-                            <input type="number" name="Stock" class="form-control" placeholder="Cant." min="1" required />
-                        </div>
-                        <div class="col-md-9">
-                            <label class="form-label small fw-semibold mb-1">Enlace de la Imagen (URL)</label>
-                            <input type="text" name="ImagenUrl" class="form-control" placeholder="Pega aquí el enlace de la imagen (https://...)" />
-                        </div>
-                        <div class="col-md-3">
-                            <button type="submit" class="btn btn-primary w-100 fw-semibold">Agregar al Inventario</button>
-                        </div>
-                    </form>
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <h6 class="fw-bold mb-3">Ingresos por Marca Vendida ($)</h6>
+                    <canvas id="graficaVentasMarca" height="140"></canvas>
                 </div>
             </div>
-
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span class="fw-bold">Catálogo en Inventario</span>
-                    <div style="width: 280px;">
-                        <input type="text" id="buscador-inventario" class="form-control form-control-sm" placeholder="Buscar por marca, modelo o capacidad..." />
-                    </div>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Foto</th>
-                                <th>Marca</th>
-                                <th>Modelo</th>
-                                <th>Capacidad</th>
-                                <th>Precio</th>
-                                <th>Stock Actual</th>
-                                <th>Abastecer</th>
-                                <th class="text-end">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var tel in Model.Telefonos)
-                            {
-                                string busqTel = $"{tel.Marca} {tel.Modelo} {tel.Almacenamiento} {tel.Precio}".ToLower();
-                                <tr class="fila-inventario" data-busqueda="@busqTel">
-                                    <td style="width: 65px;">
-                                        <img src="@tel.ImagenUrl" alt="@tel.Modelo" class="rounded border bg-light p-1" style="width: 48px; height: 48px; object-fit: contain;" />
-                                    </td>
-                                    <td><span class="badge bg-secondary">@tel.Marca</span></td>
-                                    <td class="fw-semibold">@tel.Modelo</td>
-                                    <td>@tel.Almacenamiento</td>
-                                    <td>$@tel.Precio.ToString("N2")</td>
-                                    <td>
-                                        @if (tel.Stock == 0)
-                                        {
-                                            <span class="badge bg-danger"><span class="spinner-grow spinner-grow-sm me-1" style="width: 8px; height: 8px;"></span>Agotado</span>
-                                        }
-                                        else if (tel.Stock <= 5)
-                                        {
-                                            <span class="badge bg-warning text-dark"><span class="spinner-grow spinner-grow-sm me-1" style="width: 8px; height: 8px;"></span>@tel.Stock unid. (Bajo)</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-success"><span class="bg-white rounded-circle d-inline-block me-1" style="width: 6px; height: 6px; vertical-align: middle;"></span>@tel.Stock unid.</span>
-                                        }
-                                    </td>
-                                    <td style="width: 190px;">
-                                        <div class="d-flex gap-1">
-                                            <input type="number" id="sumar-cant-@tel.Id" value="5" min="1" class="form-control form-control-sm" />
-                                            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="enviarSumarStock(@tel.Id)">+ Sumar</button>
-                                        </div>
-                                    </td>
-                                    <td class="text-end text-nowrap">
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-warning text-dark btn-editar-tel"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#modalEditarTelefono"
-                                                data-id="@tel.Id"
-                                                data-marca="@tel.Marca"
-                                                data-modelo="@tel.Modelo"
-                                                data-almacenamiento="@tel.Almacenamiento"
-                                                data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                                data-stock="@tel.Stock"
-                                                data-imagen="@tel.ImagenUrl">
-                                            Editar
-                                        </button>
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-danger"
-                                                data-id="@tel.Id"
-                                                data-nombre="@tel.Marca @tel.Modelo"
-                                                onclick="confirmarEliminarTel(this)">
-                                            Eliminar
-                                        </button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- PESTAÑA 3: EMPLEADOS Y SALARIOS CON BUSCADOR -->
-        <div class="tab-pane fade @(tabActiva == "salarios" ? "show active" : "")" id="tab-salarios">
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-white fw-bold">Registrar Nuevo Empleado</div>
-                <div class="card-body">
-                    <form asp-action="AgregarEmpleado" method="post" class="row g-3">
-                        <div class="col-md-4">
-                            <input type="text" name="NombreCompleto" class="form-control" placeholder="Nombre completo" required />
-                        </div>
-                        <div class="col-md-3">
-                            <input type="text" name="Cargo" class="form-control" placeholder="Cargo (ej. Vendedor)" required />
-                        </div>
-                        <div class="col-md-3">
-                            <input type="number" step="0.01" name="SalarioBase" class="form-control" placeholder="Salario Base ($)" required />
-                        </div>
-                        <div class="col-md-2">
-                            <button type="submit" class="btn btn-dark w-100">Contratar</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <span class="fw-bold">Nómina de Empleados</span>
-                    <div style="width: 280px;">
-                        <input type="text" id="buscador-empleados" class="form-control form-control-sm" placeholder="Buscar empleado por nombre o cargo..." />
-                    </div>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Empleado</th>
-                                <th>Cargo</th>
-                                <th>Salario Base ($)</th>
-                                <th>Comisiones 3% (Ventas)</th>
-                                <th>Deducciones ($)</th>
-                                <th>Salario Neto</th>
-                                <th class="text-end">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var emp in Model.Empleados)
-                            {
-                                var ventasEmp = ventasCompletadas.Where(v => v.EmpleadoId == emp.Id).ToList();
-                                decimal comisionVentas = ventasEmp.Sum(v => v.Total) * 0.03m;
-                                decimal salarioNetoReal = emp.SalarioBase + emp.Bonos + comisionVentas - emp.Deducciones;
-                                string busqEmp = $"{emp.NombreCompleto} {emp.Cargo}".ToLower();
-                                <tr class="fila-empleado" data-busqueda="@busqEmp">
-                                    <td class="fw-semibold">@emp.NombreCompleto</td>
-                                    <td>@emp.Cargo</td>
-                                    <td style="width: 120px;">
-                                        <input type="number" step="0.01" id="sal-base-@emp.Id" value="@emp.SalarioBase.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-success fs-6">+$@comisionVentas.ToString("N2")</span>
-                                        <small class="text-muted d-block">(@ventasEmp.Count ventas)</small>
-                                    </td>
-                                    <td style="width: 120px;">
-                                        <input type="number" step="0.01" id="sal-ded-@emp.Id" value="@emp.Deducciones.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
-                                    </td>
-                                    <td class="fw-bold text-primary fs-6">$@salarioNetoReal.ToString("N2")</td>
-                                    <td class="text-end text-nowrap">
-                                        <input type="hidden" id="sal-bonos-@emp.Id" value="@emp.Bonos.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" />
-                                        <button type="button" class="btn btn-sm btn-success" onclick="enviarGuardarSalario(@emp.Id)">Guardar</button>
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-warning text-dark btn-editar-emp"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#modalEditarEmpleado"
-                                                data-id="@emp.Id"
-                                                data-nombre="@emp.NombreCompleto"
-                                                data-cargo="@emp.Cargo">
-                                            Editar
-                                        </button>
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-danger"
-                                                data-id="@emp.Id"
-                                                data-nombre="@emp.NombreCompleto"
-                                                onclick="confirmarEliminarEmp(this)">
-                                            Eliminar
-                                        </button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <h6 class="fw-bold mb-3">Top 10 Modelos con Mayor Stock</h6>
+                    <canvas id="graficaStockModelo" height="180"></canvas>
                 </div>
             </div>
         </div>
     </div>
-</div>
 
-<!-- FORMULARIOS AUXILIARES OCULTOS -->
-<form id="form-sumar-stock" asp-action="SumarStock" method="post" class="d-none">
-    <input type="hidden" name="id" id="hidden-sumar-id" />
-    <input type="hidden" name="cantidad" id="hidden-sumar-cant" />
-</form>
-
-<form id="form-eliminar-tel" asp-action="EliminarTelefono" method="post" class="d-none">
-    <input type="hidden" name="id" id="hidden-del-tel-id" />
-</form>
-
-<form id="form-anular-venta" asp-action="AnularVenta" method="post" class="d-none">
-    <input type="hidden" name="id" id="hidden-anular-venta-id" />
-</form>
-
-<form id="form-guardar-salario" asp-action="ActualizarSalario" method="post" class="d-none">
-    <input type="hidden" name="id" id="hidden-sal-id" />
-    <input type="hidden" name="salarioBase" id="hidden-sal-base" />
-    <input type="hidden" name="bonos" id="hidden-sal-bonos" />
-    <input type="hidden" name="deducciones" id="hidden-sal-ded" />
-</form>
-
-<form id="form-eliminar-emp" asp-action="EliminarEmpleado" method="post" class="d-none">
-    <input type="hidden" name="id" id="hidden-del-emp-id" />
-</form>
-
-<!-- MODAL EDITAR VENTA -->
-<div class="modal fade" id="modalEditarVenta" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <form asp-action="EditarVenta" method="post">
-                <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title fw-bold">Editar Venta #<span id="edit-venta-titulo"></span></h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <input type="hidden" name="id" id="edit-venta-id" />
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Teléfono</label>
-                        <select name="telefonoId" id="edit-venta-telefono" class="form-select" required>
-                            @foreach (var t in Model.Telefonos)
+    <!-- ========================================================= -->
+    <!-- INTERMEDIO 1: VENTAS Y CAJA (CRUD + IMPRIMIR RECIBO)      -->
+    <!-- ========================================================= -->
+    <div id="sec-ventas" class="seccion-modulo @(tabActiva == "ventas" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Nueva Venta (Formulario Intermedio 1)</h5>
+            <form asp-action="RegistrarVenta" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Teléfono *</label>
+                    <select name="telefonoId" class="form-select" required>
+                        <option value="">Seleccione equipo...</option>
+                        @foreach (var t in telefonos)
+                        {
+                            if (ViewBag.TelefonoPreseleccionado != null && (int)ViewBag.TelefonoPreseleccionado == t.Id)
                             {
-                                <option value="@t.Id">@t.Marca @t.Modelo (@t.Almacenamiento) - $@t.Precio.ToString("N2")</option>
+                                <option value="@t.Id" selected>@t.Marca @t.Modelo ($@t.Precio.ToString("N2")) [Stock: @t.Stock]</option>
                             }
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Vendedor</label>
-                        <select name="empleadoId" id="edit-venta-empleado" class="form-select" required>
-                            @foreach (var e in Model.Empleados)
+                            else
                             {
-                                <option value="@e.Id">@e.NombreCompleto</option>
+                                <option value="@t.Id">@t.Marca @t.Modelo ($@t.Precio.ToString("N2")) [Stock: @t.Stock]</option>
                             }
-                        </select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label fw-semibold">Cantidad</label>
-                        <input type="number" name="cantidad" id="edit-venta-cantidad" min="1" class="form-control" required />
-                    </div>
+                        }
+                    </select>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Vendedor (3% comisión) *</label>
+                    <select name="empleadoId" class="form-select" required>
+                        <option value="">Seleccione vendedor...</option>
+                        @foreach (var e in empleados)
+                        {
+                            <option value="@e.Id">@e.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cliente (Opcional)</label>
+                    <select name="clienteId" class="form-select">
+                        <option value="0">Consumidor Final</option>
+                        @foreach (var c in clientes)
+                        {
+                            <option value="@c.Id">@c.NombreCompleto (@c.DUI)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Cantidad *</label>
+                    <div class="input-group">
+                        <input type="number" name="cantidad" class="form-control" min="1" value="1" required />
+                        <button type="submit" class="btn btn-success fw-bold">Vender</button>
+                    </div>
                 </div>
             </form>
         </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Historial de Ventas</h5>
+                <input type="text" id="buscador-ventas" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar venta, cliente, equipo..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-ventas">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Fecha</th>
+                            <th>Equipo</th>
+                            <th>Cliente</th>
+                            <th>Vendedor</th>
+                            <th>Cant.</th>
+                            <th>Total</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in ventas)
+                        {
+                            <tr class="@(v.Anulada ? "table-secondary text-decoration-line-through" : "")">
+                                <td>@v.Id</td>
+                                <td>@v.FechaVenta.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="fw-bold">@v.Telefono?.Marca @v.Telefono?.Modelo</td>
+                                <td>@(v.Cliente?.NombreCompleto ?? "Consumidor Final")</td>
+                                <td>@v.Empleado?.NombreCompleto</td>
+                                <td>@v.Cantidad</td>
+                                <td class="fw-bold text-success">$@v.Total.ToString("N2")</td>
+                                <td>
+                                    <span class="badge @(v.Anulada ? "bg-danger" : "bg-success")">@(v.Anulada ? "Anulada" : "Completada")</span>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-dark btn-recibo"
+                                            data-id="@v.Id"
+                                            data-fecha="@v.FechaVenta.ToString("dd/MM/yyyy hh:mm tt")"
+                                            data-cliente="@(v.Cliente?.NombreCompleto ?? "Consumidor Final")"
+                                            data-equipo="@($"{v.Telefono?.Marca} {v.Telefono?.Modelo}")"
+                                            data-cantidad="@v.Cantidad"
+                                            data-unitario="@v.PrecioUnitario.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-total="@v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-vendedor="@v.Empleado?.NombreCompleto">
+                                        Recibo
+                                    </button>
+                                    @if (!v.Anulada)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-warning btn-editar-venta"
+                                                data-id="@v.Id"
+                                                data-tel="@v.TelefonoId"
+                                                data-emp="@v.EmpleadoId"
+                                                data-cli="@(v.ClienteId ?? 0)"
+                                                data-cant="@v.Cantidad">
+                                            Editar
+                                        </button>
+                                        <form asp-action="AnularVenta" method="post" class="d-inline" onsubmit="return confirm('¿Anular venta #@v.Id y devolver stock al inventario?');">
+                                            <input type="hidden" name="id" value="@v.Id" />
+                                            <button type="submit" class="btn btn-sm btn-danger">Anular</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- INTERMEDIO 2: COMPRAS A PROVEEDOR (CRUD + SUMA STOCK)     -->
+    <!-- ========================================================= -->
+    <div id="sec-compras" class="seccion-modulo @(tabActiva == "compras" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Compra a Proveedor (Formulario Intermedio 2 — Suma Stock)</h5>
+            <form asp-action="RegistrarCompra" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Proveedor *</label>
+                    <select name="proveedorId" class="form-select" required>
+                        <option value="">Seleccione proveedor...</option>
+                        @foreach (var p in proveedores)
+                        {
+                            <option value="@p.Id">@p.NombreEmpresa</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Equipo Recibido *</label>
+                    <select name="telefonoId" class="form-select" required>
+                        <option value="">Seleccione equipo...</option>
+                        @foreach (var t in telefonos)
+                        {
+                            <option value="@t.Id">@t.Marca @t.Modelo (Stock actual: @t.Stock)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">N° Factura *</label>
+                    <input type="text" name="numeroFactura" class="form-control" placeholder="FAC-001" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Cantidad *</label>
+                    <input type="number" name="cantidad" class="form-control" min="1" value="1" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Costo Unit. ($) *</label>
+                    <div class="input-group">
+                        <input type="number" step="0.01" min="1" name="costoUnitario" class="form-control" required />
+                        <button type="submit" class="btn btn-primary fw-bold">Guardar</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Historial de Compras e Ingresos de Inventario</h5>
+                <input type="text" id="buscador-compras" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar factura, proveedor o equipo..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-compras">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Factura</th>
+                            <th>Fecha</th>
+                            <th>Proveedor</th>
+                            <th>Equipo</th>
+                            <th>Cant.</th>
+                            <th>Costo Unit.</th>
+                            <th>Total Compra</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in compras)
+                        {
+                            <tr class="@(c.Anulada ? "table-secondary text-decoration-line-through" : "")">
+                                <td class="fw-bold">@c.NumeroFactura</td>
+                                <td>@c.FechaCompra.ToString("dd/MM/yyyy")</td>
+                                <td>@c.Proveedor?.NombreEmpresa</td>
+                                <td>@c.Telefono?.Marca @c.Telefono?.Modelo</td>
+                                <td>+@c.Cantidad</td>
+                                <td>$@c.CostoUnitario.ToString("N2")</td>
+                                <td class="fw-bold text-primary">$@c.TotalCompra.ToString("N2")</td>
+                                <td><span class="badge @(c.Anulada ? "bg-danger" : "bg-success")">@(c.Anulada ? "Anulada" : "Recibida")</span></td>
+                                <td class="text-end text-nowrap">
+                                    @if (!c.Anulada)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-warning btn-editar-compra"
+                                                data-id="@c.Id"
+                                                data-prov="@c.ProveedorId"
+                                                data-cant="@c.Cantidad"
+                                                data-costo="@c.CostoUnitario.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                data-fac="@c.NumeroFactura">
+                                            Editar
+                                        </button>
+                                        <form asp-action="AnularCompra" method="post" class="d-inline" onsubmit="return confirm('¿Anular compra @c.NumeroFactura y restar unidades del stock?');">
+                                            <input type="hidden" name="id" value="@c.Id" />
+                                            <button type="submit" class="btn btn-sm btn-danger">Anular</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- INTERMEDIO 3: GARANTÍAS Y SOPORTE TÉCNICO (CRUD)          -->
+    <!-- ========================================================= -->
+    <div id="sec-garantias" class="seccion-modulo @(tabActiva == "garantias" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Ticket de Garantía / Soporte (Formulario Intermedio 3)</h5>
+            <form asp-action="RegistrarGarantia" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold text-primary">N° de Ticket / Factura de Venta (Opcional)</label>
+                    <input type="text" id="gar-ticket-input" list="lista-tickets-venta" class="form-control form-control-sm border-primary" placeholder="Escribe el número (ej. 1 o FAC-00001) para llenar Cliente y Equipo..." autocomplete="off" />
+                    <datalist id="lista-tickets-venta">
+                        @foreach (var v in ventasActivas)
+                        {
+                            <option value="FAC-@v.Id.ToString("D5") — @(v.Cliente?.NombreCompleto ?? "Consumidor Final") — @v.Telefono?.Marca @v.Telefono?.Modelo"></option>
+                        }
+                    </datalist>
+                </div>
+                <div class="col-md-6 d-flex align-items-end">
+                    <small class="text-muted pb-1">Al escribir el número de factura se completan automáticamente el cliente y el modelo comprado.</small>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cliente *</label>
+                    <select name="clienteId" id="gar-cliente" class="form-select" required>
+                        <option value="">Seleccione cliente...</option>
+                        @foreach (var c in clientes)
+                        {
+                            <option value="@c.Id">@c.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Equipo *</label>
+                    <input type="hidden" name="telefonoId" id="gar-telefono" />
+                    <input type="text" id="gar-equipo-input" list="lista-equipos-gar" class="form-control" placeholder="Escribe o busca entre los @telefonos.Count equipos..." autocomplete="off" required />
+                    <datalist id="lista-equipos-gar">
+                        @foreach (var t in telefonos)
+                        {
+                            <option value="@t.Marca @t.Modelo"></option>
+                        }
+                    </datalist>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Técnico *</label>
+                    <select name="empleadoId" class="form-select" required>
+                        <option value="">Seleccione técnico...</option>
+                        @foreach (var e in empleados)
+                        {
+                            <option value="@e.Id">@e.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">IMEI / Serie *</label>
+                    <input type="text" name="numeroSerieIMEI" class="form-control" minlength="8" placeholder="3569841025..." required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Falla Reportada *</label>
+                    <div class="input-group">
+                        <input type="text" name="descripcionFalla" class="form-control" placeholder="Ej. Pantalla..." required />
+                        <button type="submit" class="btn btn-primary fw-bold">Crear</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Control de Garantías y Reparaciones</h5>
+                <input type="text" id="buscador-garantias" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar IMEI, cliente, estado..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-garantias">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Cliente</th>
+                            <th>Equipo</th>
+                            <th>IMEI / Serie</th>
+                            <th>Falla y Diagnóstico</th>
+                            <th>Técnico</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var g in garantias)
+                        {
+                            <tr>
+                                <td class="fw-bold">#G-@g.Id</td>
+                                <td>@g.Cliente?.NombreCompleto</td>
+                                <td>@g.Telefono?.Marca @g.Telefono?.Modelo</td>
+                                <td><code>@g.NumeroSerieIMEI</code></td>
+                                <td>
+                                    <div class="small fw-semibold">@g.DescripcionFalla</div>
+                                    <small class="text-muted">@g.DiagnosticoTecnico</small>
+                                </td>
+                                <td>@g.Empleado?.NombreCompleto</td>
+                                <td>
+                                    <span class="badge @(g.Estado == "Entregado" ? "bg-success" : (g.Estado == "Reparado" ? "bg-info text-dark" : "bg-warning text-dark"))">@g.Estado</span>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-garantia"
+                                            data-id="@g.Id"
+                                            data-emp="@g.EmpleadoId"
+                                            data-diag="@g.DiagnosticoTecnico"
+                                            data-est="@g.Estado">
+                                        Diagnosticar
+                                    </button>
+                                    <form asp-action="EliminarGarantia" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar ticket #G-@g.Id?');">
+                                        <input type="hidden" name="id" value="@g.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BÁSICO 1: TELÉFONOS (INVENTARIO)                          -->
+    <!-- ========================================================= -->
+    <div id="sec-inventario" class="seccion-modulo @(tabActiva == "inventario" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Agregar Equipo (Formulario Básico 1)</h5>
+            <form asp-action="AgregarTelefono" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Marca *</label>
+                    <select name="marca" class="form-select" required>
+                        <option value="">Marca...</option>
+                        @foreach (var m in marcas)
+                        {
+                            <option value="@m.Nombre">@m.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Modelo *</label>
+                    <input type="text" name="modelo" class="form-control" placeholder="iPhone 16 Pro" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Capacidad *</label>
+                    <input type="text" name="almacenamiento" class="form-control" placeholder="256 GB" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Precio ($) *</label>
+                    <input type="number" step="0.01" min="1" name="precio" class="form-control" required />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-bold">Stock *</label>
+                    <input type="number" min="0" name="stock" class="form-control" value="5" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">URL Imagen</label>
+                    <div class="input-group">
+                        <input type="url" name="imagenUrl" class="form-control" placeholder="https://..." />
+                        <button type="submit" class="btn btn-dark fw-bold">+</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Catálogo en Inventario</h5>
+                <input type="text" id="buscador-inventario" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar marca, modelo o capacidad..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-inventario">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Foto</th>
+                            <th>Marca</th>
+                            <th>Modelo</th>
+                            <th>Almacenamiento</th>
+                            <th>Precio</th>
+                            <th>Stock</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in telefonos)
+                        {
+                            <tr>
+                                <td><img src="@t.ImagenUrl" style="width:42px;height:42px;object-fit:contain;" /></td>
+                                <td><span class="badge bg-secondary">@t.Marca</span></td>
+                                <td class="fw-bold">@t.Modelo</td>
+                                <td>@t.Almacenamiento</td>
+                                <td class="fw-bold">$@t.Precio.ToString("N2")</td>
+                                <td><span class="badge @(t.Stock > 5 ? "bg-success" : "bg-warning text-dark")">@t.Stock uds</span></td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-tel"
+                                            data-id="@t.Id"
+                                            data-marca="@t.Marca"
+                                            data-modelo="@t.Modelo"
+                                            data-alm="@t.Almacenamiento"
+                                            data-precio="@t.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-stock="@t.Stock"
+                                            data-img="@t.ImagenUrl">
+                                        Editar
+                                    </button>
+                                    <form asp-action="EliminarTelefono" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar @t.Modelo del catálogo?');">
+                                        <input type="hidden" name="id" value="@t.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BÁSICO 2: EMPLEADOS                                       -->
+    <!-- ========================================================= -->
+    <div id="sec-empleados" class="seccion-modulo @(tabActiva == "empleados" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Empleado (Formulario Básico 2)</h5>
+            <form asp-action="AgregarEmpleado" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Nombre Completo *</label>
+                    <input type="text" name="nombreCompleto" class="form-control" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Cargo *</label>
+                    <input type="text" name="cargo" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Salario Base ($) *</label>
+                    <input type="number" step="0.01" min="1" name="salarioBase" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Bonos ($)</label>
+                    <input type="number" step="0.01" min="0" name="bonos" class="form-control" value="0" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Deducciones ($)</label>
+                    <div class="input-group">
+                        <input type="number" step="0.01" min="0" name="deducciones" class="form-control" value="0" required />
+                        <button type="submit" class="btn btn-dark fw-bold">+</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Nómina de Empleados</h5>
+                <input type="text" id="buscador-empleados" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar empleado por nombre o cargo..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-empleados">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Cargo</th>
+                            <th>Salario Base</th>
+                            <th>Bonos / Comisiones</th>
+                            <th>Deducciones</th>
+                            <th>Salario Neto</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in empleados)
+                        {
+                            var neto = e.SalarioBase + e.Bonos - e.Deducciones;
+                            <tr>
+                                <td class="fw-bold">@e.NombreCompleto</td>
+                                <td>@e.Cargo</td>
+                                <td>$@e.SalarioBase.ToString("N2")</td>
+                                <td class="text-success">+$@e.Bonos.ToString("N2")</td>
+                                <td class="text-danger">-$@e.Deducciones.ToString("N2")</td>
+                                <td class="fw-bold text-primary">$@neto.ToString("N2")</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-emp"
+                                            data-id="@e.Id"
+                                            data-nom="@e.NombreCompleto"
+                                            data-cargo="@e.Cargo"
+                                            data-sal="@e.SalarioBase.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-bon="@e.Bonos.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-ded="@e.Deducciones.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
+                                        Editar
+                                    </button>
+                                    <form asp-action="EliminarEmpleado" method="post" class="d-inline" onsubmit="return confirm('¿Dar de baja a @e.NombreCompleto?');">
+                                        <input type="hidden" name="id" value="@e.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BÁSICO 3: CLIENTES                                        -->
+    <!-- ========================================================= -->
+    <div id="sec-clientes" class="seccion-modulo @(tabActiva == "clientes" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Cliente (Formulario Básico 3)</h5>
+            <form asp-action="AgregarCliente" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Nombre Completo *</label>
+                    <input type="text" name="nombreCompleto" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">DUI (00000000-0) *</label>
+                    <input type="text" name="dui" class="form-control" pattern="^\d{8}-\d$" placeholder="05487912-3" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Teléfono *</label>
+                    <input type="text" name="telefono" class="form-control" minlength="8" placeholder="7845-1230" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">Correo Electrónico</label>
+                    <div class="input-group">
+                        <input type="email" name="correo" class="form-control" placeholder="cliente@correo.com" />
+                        <button type="submit" class="btn btn-dark fw-bold">Guardar</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Cartera de Clientes</h5>
+                <input type="text" id="buscador-clientes" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar cliente por nombre, DUI o teléfono..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-clientes">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Nombre</th>
+                            <th>DUI</th>
+                            <th>Teléfono</th>
+                            <th>Correo</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in clientes)
+                        {
+                            <tr>
+                                <td class="fw-bold">@c.NombreCompleto</td>
+                                <td><code>@c.DUI</code></td>
+                                <td>@c.Telefono</td>
+                                <td>@c.Correo</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-cli"
+                                            data-id="@c.Id"
+                                            data-nom="@c.NombreCompleto"
+                                            data-dui="@c.DUI"
+                                            data-tel="@c.Telefono"
+                                            data-cor="@c.Correo">
+                                        Editar
+                                    </button>
+                                    <form asp-action="EliminarCliente" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar cliente @c.NombreCompleto?');">
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BÁSICO 4: PROVEEDORES                                     -->
+    <!-- ========================================================= -->
+    <div id="sec-proveedores" class="seccion-modulo @(tabActiva == "proveedores" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Proveedor (Formulario Básico 4)</h5>
+            <form asp-action="AgregarProveedor" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Empresa *</label>
+                    <input type="text" name="nombreEmpresa" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Contacto *</label>
+                    <input type="text" name="contacto" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">NIT *</label>
+                    <input type="text" name="nit" class="form-control" placeholder="0614-150398-102-4" required />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">Teléfono *</label>
+                    <input type="text" name="telefono" class="form-control" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Correo</label>
+                    <div class="input-group">
+                        <input type="email" name="correo" class="form-control" />
+                        <button type="submit" class="btn btn-dark fw-bold">Guardar</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Directorio de Proveedores</h5>
+                <input type="text" id="buscador-proveedores" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar empresa, contacto o NIT..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-proveedores">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Empresa</th>
+                            <th>Contacto</th>
+                            <th>NIT</th>
+                            <th>Teléfono</th>
+                            <th>Correo</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in proveedores)
+                        {
+                            <tr>
+                                <td class="fw-bold">@p.NombreEmpresa</td>
+                                <td>@p.Contacto</td>
+                                <td><code>@p.NIT</code></td>
+                                <td>@p.Telefono</td>
+                                <td>@p.Correo</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-prov"
+                                            data-id="@p.Id"
+                                            data-emp="@p.NombreEmpresa"
+                                            data-con="@p.Contacto"
+                                            data-nit="@p.NIT"
+                                            data-tel="@p.Telefono"
+                                            data-cor="@p.Correo">
+                                        Editar
+                                    </button>
+                                    <form asp-action="EliminarProveedor" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar proveedor @p.NombreEmpresa?');">
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- BÁSICO 5: MARCAS                                          -->
+    <!-- ========================================================= -->
+    <div id="sec-marcas" class="seccion-modulo @(tabActiva == "marcas" ? "" : "d-none")">
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+            <h5 class="fw-bold mb-3">Registrar Marca (Formulario Básico 5)</h5>
+            <form asp-action="AgregarMarca" method="post" class="row g-3 form-validado" novalidate>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Nombre de Marca *</label>
+                    <input type="text" name="nombre" class="form-control" placeholder="Ej. Motorola" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">País de Origen *</label>
+                    <input type="text" name="paisOrigen" class="form-control" placeholder="Ej. Estados Unidos" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold">Descripción</label>
+                    <div class="input-group">
+                        <input type="text" name="descripcion" class="form-control" placeholder="Línea de productos..." />
+                        <button type="submit" class="btn btn-dark fw-bold">Guardar Marca</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Catálogo de Marcas</h5>
+                <input type="text" id="buscador-marcas" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar marca o país de origen..." />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="tabla-marcas">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Marca</th>
+                            <th>País de Origen</th>
+                            <th>Descripción</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in marcas)
+                        {
+                            <tr>
+                                <td class="fw-bold">@m.Nombre</td>
+                                <td>@m.PaisOrigen</td>
+                                <td>@m.Descripcion</td>
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-warning btn-editar-marca"
+                                            data-id="@m.Id"
+                                            data-nom="@m.Nombre"
+                                            data-pais="@m.PaisOrigen"
+                                            data-desc="@m.Descripcion">
+                                        Editar
+                                    </button>
+                                    <form asp-action="EliminarMarca" method="post" class="d-inline" onsubmit="return confirm('¿Eliminar marca @m.Nombre?');">
+                                        <input type="hidden" name="id" value="@m.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger">Eliminar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 
-<!-- MODAL RECIBO -->
-<div class="modal fade" id="modalRecibo" tabindex="-1" aria-hidden="true">
+<!-- ========================================================= -->
+<!-- MODALES DE EDICIÓN Y COMPROBANTE IMPRIMIBLE               -->
+<!-- ========================================================= -->
+<!-- Modal Editar Venta -->
+<div class="modal fade" id="modalEditarVenta" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-dark text-white no-print">
+        <form asp-action="EditarVenta" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">Editar Venta</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="ev-id" />
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Equipo</label>
+                    <select name="telefonoId" id="ev-tel" class="form-select" required>
+                        @foreach (var t in telefonos)
+                        {
+                            <option value="@t.Id">@t.Marca @t.Modelo ($@t.Precio)</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Vendedor</label>
+                    <select name="empleadoId" id="ev-emp" class="form-select" required>
+                        @foreach (var e in empleados)
+                        {
+                            <option value="@e.Id">@e.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Cliente</label>
+                    <select name="clienteId" id="ev-cli" class="form-select">
+                        <option value="0">Consumidor Final</option>
+                        @foreach (var c in clientes)
+                        {
+                            <option value="@c.Id">@c.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Cantidad</label>
+                    <input type="number" name="cantidad" id="ev-cant" class="form-control" min="1" required />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Compra -->
+<div class="modal fade" id="modalEditarCompra" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarCompra" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">Editar Compra</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="ec-id" />
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Proveedor</label>
+                    <select name="proveedorId" id="ec-prov" class="form-select" required>
+                        @foreach (var p in proveedores)
+                        {
+                            <option value="@p.Id">@p.NombreEmpresa</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">N° Factura</label>
+                    <input type="text" name="numeroFactura" id="ec-fac" class="form-control" required />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Cantidad</label>
+                    <input type="number" name="cantidad" id="ec-cant" class="form-control" min="1" required />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Costo Unitario ($)</label>
+                    <input type="number" step="0.01" min="1" name="costoUnitario" id="ec-costo" class="form-control" required />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Garantía -->
+<div class="modal fade" id="modalEditarGarantia" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarGarantia" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">Actualizar Diagnóstico de Garantía</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="eg-id" />
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Técnico Responsable</label>
+                    <select name="empleadoId" id="eg-emp" class="form-select" required>
+                        @foreach (var e in empleados)
+                        {
+                            <option value="@e.Id">@e.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Estado del Equipo</label>
+                    <select name="estado" id="eg-est" class="form-select" required>
+                        <option value="En Revisión">En Revisión</option>
+                        <option value="Reparado">Reparado</option>
+                        <option value="Entregado">Entregado</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Diagnóstico Técnico</label>
+                    <textarea name="diagnosticoTecnico" id="eg-diag" class="form-control" rows="3" required></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-primary">Actualizar Ticket</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Teléfono -->
+<div class="modal fade" id="modalEditarTelefono" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarTelefono" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Editar Equipo</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="et-id" />
+                <div class="mb-2"><label class="form-label small fw-bold">Marca</label><input type="text" name="marca" id="et-marca" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Modelo</label><input type="text" name="modelo" id="et-modelo" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Almacenamiento</label><input type="text" name="almacenamiento" id="et-alm" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Precio ($)</label><input type="number" step="0.01" min="1" name="precio" id="et-precio" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Stock</label><input type="number" min="0" name="stock" id="et-stock" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">URL Imagen</label><input type="url" name="imagenUrl" id="et-img" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Empleado -->
+<div class="modal fade" id="modalEditarEmpleado" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarEmpleado" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Editar Empleado</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="ee-id" />
+                <div class="mb-2"><label class="form-label small fw-bold">Nombre</label><input type="text" name="nombreCompleto" id="ee-nom" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Cargo</label><input type="text" name="cargo" id="ee-cargo" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Salario Base</label><input type="number" step="0.01" min="1" name="salarioBase" id="ee-sal" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Bonos</label><input type="number" step="0.01" min="0" name="bonos" id="ee-bon" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Deducciones</label><input type="number" step="0.01" min="0" name="deducciones" id="ee-ded" class="form-control" required /></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Cliente -->
+<div class="modal fade" id="modalEditarCliente" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarCliente" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Editar Cliente</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="ecl-id" />
+                <div class="mb-2"><label class="form-label small fw-bold">Nombre</label><input type="text" name="nombreCompleto" id="ecl-nom" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">DUI</label><input type="text" name="dui" id="ecl-dui" class="form-control" pattern="^\d{8}-\d$" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Teléfono</label><input type="text" name="telefono" id="ecl-tel" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Correo</label><input type="email" name="correo" id="ecl-cor" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Proveedor -->
+<div class="modal fade" id="modalEditarProveedor" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarProveedor" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Editar Proveedor</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="ep-id" />
+                <div class="mb-2"><label class="form-label small fw-bold">Empresa</label><input type="text" name="nombreEmpresa" id="ep-emp" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Contacto</label><input type="text" name="contacto" id="ep-con" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">NIT</label><input type="text" name="nit" id="ep-nit" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Teléfono</label><input type="text" name="telefono" id="ep-tel" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Correo</label><input type="email" name="correo" id="ep-cor" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Editar Marca -->
+<div class="modal fade" id="modalEditarMarca" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="EditarMarca" method="post" class="modal-content rounded-4">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title">Editar Marca</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="em-id" />
+                <div class="mb-2"><label class="form-label small fw-bold">Marca</label><input type="text" name="nombre" id="em-nom" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">País de Origen</label><input type="text" name="paisOrigen" id="em-pais" class="form-control" required /></div>
+                <div class="mb-2"><label class="form-label small fw-bold">Descripción</label><input type="text" name="descripcion" id="em-desc" class="form-control" /></div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Comprobante Imprimible con Desglose IVA -->
+<div class="modal fade" id="modalTicket" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-dark text-white">
                 <h5 class="modal-title fw-bold">Comprobante de Venta</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4" id="area-impresion-recibo">
+            <div class="modal-body p-4">
                 <div class="text-center border-bottom pb-3 mb-3">
                     <span class="badge bg-primary mb-1">IS</span>
-                    <h4 class="fw-bold mb-0">INNNOVA STORE</h4>
-                    <small class="text-muted d-block">Especialistas en Telefonía Móvil</small>
+                    <h4 class="fw-bold mb-0">INNOVA STORE</h4>
                     <small class="text-muted">Comprobante Electrónico de Venta</small>
                 </div>
-
-                <div class="d-flex justify-content-between small mb-2">
+                <div class="d-flex justify-content-between small mb-1">
                     <span class="text-muted">Factura N.°:</span>
-                    <span class="fw-bold" id="rec-factura"></span>
+                    <span class="fw-bold" id="tk-factura"></span>
                 </div>
-                <div class="d-flex justify-content-between small mb-2">
+                <div class="d-flex justify-content-between small mb-1">
                     <span class="text-muted">Fecha y Hora:</span>
-                    <span id="rec-fecha"></span>
+                    <span id="tk-fecha"></span>
+                </div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Cliente:</span>
+                    <span class="fw-semibold" id="tk-cliente"></span>
                 </div>
                 <div class="d-flex justify-content-between small mb-3 pb-2 border-bottom">
                     <span class="text-muted">Atendido por:</span>
-                    <span class="fw-semibold" id="rec-vendedor"></span>
+                    <span id="tk-vendedor"></span>
                 </div>
-
                 <table class="table table-sm mb-3">
                     <thead class="table-light">
                         <tr>
-                            <th>Descripción</th>
+                            <th>Equipo</th>
                             <th class="text-center">Cant.</th>
-                            <th class="text-end">Precio</th>
-                            <th class="text-end">Importe</th>
+                            <th class="text-end">Unitario</th>
+                            <th class="text-end">Total</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td class="fw-semibold" id="rec-equipo"></td>
-                            <td class="text-center" id="rec-cantidad"></td>
-                            <td class="text-end" id="rec-unitario"></td>
-                            <td class="text-end fw-semibold" id="rec-subtotal-linea"></td>
+                            <td class="fw-semibold" id="tk-equipo"></td>
+                            <td class="text-center" id="tk-cant"></td>
+                            <td class="text-end" id="tk-precio"></td>
+                            <td class="text-end fw-semibold" id="tk-subtotal"></td>
                         </tr>
                     </tbody>
                 </table>
-
                 <div class="bg-light p-3 rounded">
                     <div class="d-flex justify-content-between small mb-1">
                         <span class="text-muted">Subtotal Gravado:</span>
-                        <span id="rec-neto"></span>
+                        <span id="tk-neto"></span>
                     </div>
                     <div class="d-flex justify-content-between small mb-2 pb-2 border-bottom">
                         <span class="text-muted">IVA (13% incluido):</span>
-                        <span id="rec-iva"></span>
+                        <span id="tk-iva"></span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="fw-bold">TOTAL PAGADO:</span>
-                        <span class="fs-4 fw-bold text-success" id="rec-total"></span>
+                        <span class="fs-4 fw-bold text-success" id="tk-total"></span>
                     </div>
                 </div>
-
-                <div class="text-center mt-3 pt-2 border-top">
-                    <small class="text-muted d-block">Garantía de 12 meses por defectos de fábrica.</small>
-                    <small class="fw-semibold">¡Gracias por preferir INNNOVA STORE!</small>
-                </div>
             </div>
-            <div class="modal-footer no-print">
+            <div class="modal-footer">
                 <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / Guardar PDF</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
@@ -593,214 +1184,240 @@
     </div>
 </div>
 
-<!-- MODAL EDITAR TELÉFONO -->
-<div class="modal fade" id="modalEditarTelefono" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <form asp-action="EditarTelefono" method="post">
-                <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title fw-bold">Editar Dispositivo</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <input type="hidden" name="Id" id="edit-tel-id" />
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Marca</label>
-                            <input type="text" name="Marca" id="edit-tel-marca" class="form-control" required />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Modelo</label>
-                            <input type="text" name="Modelo" id="edit-tel-modelo" class="form-control" required />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Capacidad</label>
-                            <input type="text" name="Almacenamiento" id="edit-tel-almacenamiento" class="form-control" required />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Precio ($)</label>
-                            <input type="number" step="0.01" name="Precio" id="edit-tel-precio" class="form-control" required />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Stock</label>
-                            <input type="number" name="Stock" id="edit-tel-stock" class="form-control" min="0" required />
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-semibold">Enlace de la Imagen (URL)</label>
-                            <input type="text" name="ImagenUrl" id="edit-tel-imagen" class="form-control" />
-                            <div class="mt-2 text-center bg-light rounded p-2 border">
-                                <img id="edit-tel-preview" src="" alt="Vista previa" style="max-height: 110px; object-fit: contain;" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- MODAL EDITAR EMPLEADO -->
-<div class="modal fade" id="modalEditarEmpleado" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-            <form asp-action="EditarEmpleado" method="post">
-                <div class="modal-header bg-dark text-white">
-                    <h5 class="modal-title fw-bold">Editar Empleado</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <input type="hidden" name="id" id="edit-emp-id" />
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Nombre Completo</label>
-                        <input type="text" name="nombreCompleto" id="edit-emp-nombre" class="form-control" required />
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label fw-semibold">Cargo</label>
-                        <input type="text" name="cargo" id="edit-emp-cargo" class="form-control" required />
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 @section Scripts {
     <script>
-        window.addEventListener('DOMContentLoaded', () => {
-            const toasts = document.querySelectorAll('.toast');
-            toasts.forEach(t => {
-                const toastInstance = new bootstrap.Toast(t, { delay: 3500 });
-                toastInstance.show();
+        // Cambio de secciones y estado activo de botones del menú
+        document.querySelectorAll('.nav-modulo').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.getAttribute('data-target');
+                document.querySelectorAll('.seccion-modulo').forEach(sec => sec.classList.add('d-none'));
+                document.getElementById('sec-' + target).classList.remove('d-none');
+
+                document.querySelectorAll('.nav-modulo').forEach(b => {
+                    const g = b.getAttribute('data-grupo');
+                    b.classList.remove('btn-' + g);
+                    b.classList.add('btn-outline-' + g);
+                });
+                const grupoActual = btn.getAttribute('data-grupo');
+                btn.classList.remove('btn-outline-' + grupoActual);
+                btn.classList.add('btn-' + grupoActual);
             });
         });
 
-        // Función reutilizable para buscadores instantáneos en Ventas, Inventario y Empleados
-        function activarBuscador(inputId, selectorFilas) {
+        // Buscador interactivo reutilizable para las 8 tablas
+        function activarBuscador(inputId, tablaId) {
             const input = document.getElementById(inputId);
-            if (!input) return;
+            const tabla = document.getElementById(tablaId);
+            if (!input || !tabla) return;
             input.addEventListener('input', () => {
-                const texto = input.value.trim().toLowerCase();
-                document.querySelectorAll(selectorFilas).forEach(fila => {
-                    const dataBusq = fila.getAttribute('data-busqueda') || '';
-                    fila.style.display = (texto === '' || dataBusq.includes(texto)) ? '' : 'none';
+                const filtro = input.value.trim().toLowerCase();
+                tabla.querySelectorAll('tbody tr').forEach(fila => {
+                    fila.style.display = fila.textContent.toLowerCase().includes(filtro) ? '' : 'none';
                 });
             });
         }
 
-        activarBuscador('buscador-ventas', '.fila-venta');
-        activarBuscador('buscador-inventario', '.fila-inventario');
-        activarBuscador('buscador-empleados', '.fila-empleado');
+        activarBuscador('buscador-ventas', 'tabla-ventas');
+        activarBuscador('buscador-compras', 'tabla-compras');
+        activarBuscador('buscador-garantias', 'tabla-garantias');
+        activarBuscador('buscador-inventario', 'tabla-inventario');
+        activarBuscador('buscador-empleados', 'tabla-empleados');
+        activarBuscador('buscador-clientes', 'tabla-clientes');
+        activarBuscador('buscador-proveedores', 'tabla-proveedores');
+        activarBuscador('buscador-marcas', 'tabla-marcas');
 
-        function enviarSumarStock(id) {
-            const cant = document.getElementById('sumar-cant-' + id).value;
-            document.getElementById('hidden-sumar-id').value = id;
-            document.getElementById('hidden-sumar-cant').value = cant;
-            document.getElementById('form-sumar-stock').submit();
-        }
-
-        function confirmarEliminarTel(btn) {
-            const id = btn.getAttribute('data-id');
-            const nombre = btn.getAttribute('data-nombre');
-            if (confirm('¿Seguro que deseas eliminar ' + nombre + ' del inventario?')) {
-                document.getElementById('hidden-del-tel-id').value = id;
-                document.getElementById('form-eliminar-tel').submit();
+        // Diccionarios para autocompletado instantáneo por número de ticket y por nombre de equipo
+        const ventasLookup = {
+            @foreach (var v in ventasActivas)
+            {
+                    <text>"@v.Id": { clienteId: "@(v.ClienteId ?? 0)", telefonoId: "@v.TelefonoId", equipoTexto: @Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{v.Telefono?.Marca} {v.Telefono?.Modelo}")) },</text>
             }
+        };
+
+        const equiposLookup = {};
+        @foreach (var t in telefonos)
+        {
+                <text>equiposLookup[@Html.Raw(System.Text.Json.JsonSerializer.Serialize($"{t.Marca} {t.Modelo}"))] = "@t.Id";</text>
         }
 
-        function confirmarAnularVenta(btn) {
-            const id = btn.getAttribute('data-id');
-            if (confirm('¿Seguro que deseas anular la venta #' + id + '? Las unidades volverán al inventario.')) {
-                document.getElementById('hidden-anular-venta-id').value = id;
-                document.getElementById('form-anular-venta').submit();
+        const inputEquipoGar = document.getElementById('gar-equipo-input');
+        const hiddenTelGar = document.getElementById('gar-telefono');
+
+        inputEquipoGar?.addEventListener('input', function () {
+            const idTel = equiposLookup[this.value.trim()] || '';
+            hiddenTelGar.value = idTel;
+            this.setCustomValidity(idTel ? '' : 'Seleccione un equipo válido de la lista.');
+        });
+
+        document.getElementById('gar-ticket-input')?.addEventListener('input', function () {
+            const match = this.value.trim().match(/^(?:FAC-)?0*(\d+)/i);
+            if (!match) return;
+            const venta = ventasLookup[match[1]];
+            if (!venta) return;
+
+            if (venta.clienteId && venta.clienteId !== '0') {
+                document.getElementById('gar-cliente').value = venta.clienteId;
             }
-        }
-
-        function enviarGuardarSalario(id) {
-            document.getElementById('hidden-sal-id').value = id;
-            document.getElementById('hidden-sal-base').value = document.getElementById('sal-base-' + id).value;
-            document.getElementById('hidden-sal-bonos').value = document.getElementById('sal-bonos-' + id).value;
-            document.getElementById('hidden-sal-ded').value = document.getElementById('sal-ded-' + id).value;
-            document.getElementById('form-guardar-salario').submit();
-        }
-
-        // CORREGIDO: apunta al identificador real del formulario 'form-eliminar-emp'
-        function confirmarEliminarEmp(btn) {
-            const id = btn.getAttribute('data-id');
-            const nombre = btn.getAttribute('data-nombre');
-            if (confirm('¿Seguro que deseas dar de baja a ' + nombre + '?')) {
-                document.getElementById('hidden-del-emp-id').value = id;
-                document.getElementById('form-eliminar-emp').submit();
+            if (venta.telefonoId && inputEquipoGar) {
+                inputEquipoGar.value = venta.equipoTexto;
+                hiddenTelGar.value = venta.telefonoId;
+                inputEquipoGar.setCustomValidity('');
             }
-        }
+        });
 
-        document.querySelectorAll('.btn-editar-venta').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-id');
-                document.getElementById('edit-venta-titulo').textContent = id;
-                document.getElementById('edit-venta-id').value = id;
-                document.getElementById('edit-venta-telefono').value = btn.getAttribute('data-telefonoid');
-                document.getElementById('edit-venta-empleado').value = btn.getAttribute('data-empleadoid');
-                document.getElementById('edit-venta-cantidad').value = btn.getAttribute('data-cantidad');
+        // Validación en tiempo real (impide enviar solo espacios en blanco)
+        document.querySelectorAll('.form-validado').forEach(form => {
+            form.addEventListener('submit', e => {
+                form.querySelectorAll('input[required]').forEach(inp => {
+                    if (inp.type === 'text' && inp.value.trim() === '') inp.value = '';
+                });
+                if (!form.checkValidity()) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+                form.classList.add('was-validated');
             });
         });
 
-        const inputEditImagen = document.getElementById('edit-tel-imagen');
-        const previewEditImagen = document.getElementById('edit-tel-preview');
-        if (inputEditImagen) {
-            inputEditImagen.addEventListener('input', () => {
-                previewEditImagen.src = inputEditImagen.value;
+        // Modales de edición mediante atributos data-*
+        document.querySelectorAll('.btn-editar-venta').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('ev-id').value = btn.dataset.id;
+                document.getElementById('ev-tel').value = btn.dataset.tel;
+                document.getElementById('ev-emp').value = btn.dataset.emp;
+                document.getElementById('ev-cli').value = btn.dataset.cli;
+                document.getElementById('ev-cant').value = btn.dataset.cant;
+                new bootstrap.Modal(document.getElementById('modalEditarVenta')).show();
             });
-        }
+        });
+
+        document.querySelectorAll('.btn-editar-compra').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('ec-id').value = btn.dataset.id;
+                document.getElementById('ec-prov').value = btn.dataset.prov;
+                document.getElementById('ec-cant').value = btn.dataset.cant;
+                document.getElementById('ec-costo').value = btn.dataset.costo;
+                document.getElementById('ec-fac').value = btn.dataset.fac;
+                new bootstrap.Modal(document.getElementById('modalEditarCompra')).show();
+            });
+        });
+
+        document.querySelectorAll('.btn-editar-garantia').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('eg-id').value = btn.dataset.id;
+                document.getElementById('eg-emp').value = btn.dataset.emp;
+                document.getElementById('eg-diag').value = btn.dataset.diag;
+                document.getElementById('eg-est').value = btn.dataset.est;
+                new bootstrap.Modal(document.getElementById('modalEditarGarantia')).show();
+            });
+        });
 
         document.querySelectorAll('.btn-editar-tel').forEach(btn => {
             btn.addEventListener('click', () => {
-                const imgUrl = btn.getAttribute('data-imagen');
-                document.getElementById('edit-tel-id').value = btn.getAttribute('data-id');
-                document.getElementById('edit-tel-marca').value = btn.getAttribute('data-marca');
-                document.getElementById('edit-tel-modelo').value = btn.getAttribute('data-modelo');
-                document.getElementById('edit-tel-almacenamiento').value = btn.getAttribute('data-almacenamiento');
-                document.getElementById('edit-tel-precio').value = btn.getAttribute('data-precio');
-                document.getElementById('edit-tel-stock').value = btn.getAttribute('data-stock');
-                inputEditImagen.value = imgUrl;
-                previewEditImagen.src = imgUrl;
+                document.getElementById('et-id').value = btn.dataset.id;
+                document.getElementById('et-marca').value = btn.dataset.marca;
+                document.getElementById('et-modelo').value = btn.dataset.modelo;
+                document.getElementById('et-alm').value = btn.dataset.alm;
+                document.getElementById('et-precio').value = btn.dataset.precio;
+                document.getElementById('et-stock').value = btn.dataset.stock;
+                document.getElementById('et-img').value = btn.dataset.img;
+                new bootstrap.Modal(document.getElementById('modalEditarTelefono')).show();
             });
         });
 
         document.querySelectorAll('.btn-editar-emp').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.getElementById('edit-emp-id').value = btn.getAttribute('data-id');
-                document.getElementById('edit-emp-nombre').value = btn.getAttribute('data-nombre');
-                document.getElementById('edit-emp-cargo').value = btn.getAttribute('data-cargo');
+                document.getElementById('ee-id').value = btn.dataset.id;
+                document.getElementById('ee-nom').value = btn.dataset.nom;
+                document.getElementById('ee-cargo').value = btn.dataset.cargo;
+                document.getElementById('ee-sal').value = btn.dataset.sal;
+                document.getElementById('ee-bon').value = btn.dataset.bon;
+                document.getElementById('ee-ded').value = btn.dataset.ded;
+                new bootstrap.Modal(document.getElementById('modalEditarEmpleado')).show();
             });
         });
 
+        document.querySelectorAll('.btn-editar-cli').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('ecl-id').value = btn.dataset.id;
+                document.getElementById('ecl-nom').value = btn.dataset.nom;
+                document.getElementById('ecl-dui').value = btn.dataset.dui;
+                document.getElementById('ecl-tel').value = btn.dataset.tel;
+                document.getElementById('ecl-cor').value = btn.dataset.cor;
+                new bootstrap.Modal(document.getElementById('modalEditarCliente')).show();
+            });
+        });
+
+        document.querySelectorAll('.btn-editar-prov').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('ep-id').value = btn.dataset.id;
+                document.getElementById('ep-emp').value = btn.dataset.emp;
+                document.getElementById('ep-con').value = btn.dataset.con;
+                document.getElementById('ep-nit').value = btn.dataset.nit;
+                document.getElementById('ep-tel').value = btn.dataset.tel;
+                document.getElementById('ep-cor').value = btn.dataset.cor;
+                new bootstrap.Modal(document.getElementById('modalEditarProveedor')).show();
+            });
+        });
+
+        document.querySelectorAll('.btn-editar-marca').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('em-id').value = btn.dataset.id;
+                document.getElementById('em-nom').value = btn.dataset.nom;
+                document.getElementById('em-pais').value = btn.dataset.pais;
+                document.getElementById('em-desc').value = btn.dataset.desc;
+                new bootstrap.Modal(document.getElementById('modalEditarMarca')).show();
+            });
+        });
+
+        // Recibo con cálculo de IVA (13%)
         document.querySelectorAll('.btn-recibo').forEach(btn => {
             btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-id');
-                const total = parseFloat(btn.getAttribute('data-total'));
-                const unitario = parseFloat(btn.getAttribute('data-unitario'));
+                const total = parseFloat(btn.dataset.total);
+                const unitario = parseFloat(btn.dataset.unitario);
                 const neto = total / 1.13;
                 const iva = total - neto;
 
-                document.getElementById('rec-factura').textContent = `FAC-${id.padStart(5, '0')}`;
-                document.getElementById('rec-fecha').textContent = btn.getAttribute('data-fecha');
-                document.getElementById('rec-vendedor').textContent = btn.getAttribute('data-vendedor');
-                document.getElementById('rec-equipo').textContent = btn.getAttribute('data-equipo');
-                document.getElementById('rec-cantidad').textContent = btn.getAttribute('data-cantidad');
-                document.getElementById('rec-unitario').textContent = `$${unitario.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                document.getElementById('rec-subtotal-linea').textContent = `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                document.getElementById('rec-neto').textContent = `$${neto.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                document.getElementById('rec-iva').textContent = `$${iva.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                document.getElementById('rec-total').textContent = `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('tk-factura').textContent = `FAC-${btn.dataset.id.padStart(5, '0')}`;
+                document.getElementById('tk-fecha').textContent = btn.dataset.fecha;
+                document.getElementById('tk-cliente').textContent = btn.dataset.cliente;
+                document.getElementById('tk-vendedor').textContent = btn.dataset.vendedor;
+                document.getElementById('tk-equipo').textContent = btn.dataset.equipo;
+                document.getElementById('tk-cant').textContent = btn.dataset.cantidad;
+                document.getElementById('tk-precio').textContent = `$${unitario.toFixed(2)}`;
+                document.getElementById('tk-subtotal').textContent = `$${total.toFixed(2)}`;
+                document.getElementById('tk-neto').textContent = `$${neto.toFixed(2)}`;
+                document.getElementById('tk-iva').textContent = `$${iva.toFixed(2)}`;
+                document.getElementById('tk-total').textContent = `$${total.toFixed(2)}`;
+                new bootstrap.Modal(document.getElementById('modalTicket')).show();
             });
+        });
+
+        // Gráficas del Dashboard (Chart.js)
+        const ventasPorMarca = {};
+        @foreach (var v in ventasActivas)
+        {
+                var m = v.Telefono?.Marca ?? "Otros";
+                <text>ventasPorMarca['@m'] = (ventasPorMarca['@m'] || 0) + @v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);</text>
+        }
+
+        new Chart(document.getElementById('graficaVentasMarca'), {
+            type: 'bar',
+            data: {
+                labels: Object.keys(ventasPorMarca),
+                datasets: [{ label: 'Ventas ($)', data: Object.values(ventasPorMarca), backgroundColor: '#2563eb', borderRadius: 8 }]
+            }
+        });
+
+        const topModelos = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(telefonos.OrderByDescending(t => t.Stock).Take(10).Select(t => t.Modelo)));
+        const topStocks = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(telefonos.OrderByDescending(t => t.Stock).Take(10).Select(t => t.Stock)));
+
+        new Chart(document.getElementById('graficaStockModelo'), {
+            type: 'doughnut',
+            data: {
+                labels: topModelos,
+                datasets: [{ data: topStocks, backgroundColor: ['#0f172a', '#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#f97316', '#8b5cf6', '#64748b'] }]
+            }
         });
     </script>
 }

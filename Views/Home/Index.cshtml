@@ -48,7 +48,9 @@
                         {
                             <span class="floating-alert alert-out">Agotado</span>
                         }
-                        <img src="@tel.ImagenUrl" alt="@tel.Marca @tel.Modelo">
+                        <img src="@tel.ImagenUrl"
+                             alt="@tel.Marca @tel.Modelo"
+                             onerror="this.onerror=null;this.src='/images/telefono-default.png';">
                     </div>
 
                     <!-- Cuerpo de la Tarjeta -->
@@ -112,7 +114,7 @@
                 <div class="row g-4 align-items-center">
                     <div class="col-md-5">
                         <div class="modal-img-box mb-3">
-                            <img id="det-imagen" src="" alt="Teléfono">
+                            <img id="det-imagen" src="" alt="Teléfono" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
                         </div>
 
                         <div class="p-3 rounded-4 bg-light border border-light-subtle">
@@ -267,22 +269,25 @@
             box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.16);
         }
 
-    /* Escenario uniforme sin bordes */
+    /* Escenario uniforme de tamaño mayor y constante */
     .product-img-stage {
         background: #f5f5f7;
-        height: 240px;
+        height: 275px;
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 0.75rem;
+        padding: 0.75rem 0.5rem;
         position: relative;
+        overflow: hidden;
         border-bottom: 1px solid rgba(15, 23, 42, 0.04);
     }
 
         .product-img-stage img {
-            width: 210px;
-            height: 210px;
-            object-fit: contain;
+            height: 245px !important;
+            width: auto !important;
+            max-width: 92% !important;
+            object-fit: contain !important;
             mix-blend-mode: multiply;
             filter: contrast(1.05) brightness(1.03);
             border: none;
@@ -291,7 +296,7 @@
         }
 
     .product-card-premium:hover .product-img-stage img {
-        transform: scale(1.07);
+        transform: scale(1.06);
     }
 
     .floating-alert {
@@ -425,17 +430,20 @@
     .modal-img-box {
         background: #f5f5f7;
         border-radius: 20px;
-        height: 240px;
+        height: 275px;
+        width: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 0.75rem;
+        padding: 0.75rem 0.5rem;
+        overflow: hidden;
     }
 
         .modal-img-box img {
-            width: 210px;
-            height: 210px;
-            object-fit: contain;
+            height: 245px !important;
+            width: auto !important;
+            max-width: 92% !important;
+            object-fit: contain !important;
             mix-blend-mode: multiply;
             filter: contrast(1.05) brightness(1.03);
             border: none;
