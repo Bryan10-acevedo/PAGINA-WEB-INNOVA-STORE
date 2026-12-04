@@ -1,26 +1,102 @@
 ﻿@model IEnumerable<Pagina_web.Models.Telefono>
 @{
     ViewData["Title"] = "Catálogo";
+    var totalModelos = Model.Count();
+    var totalMarcas = Model.Select(t => t.Marca).Distinct().Count();
+    var disponiblesInmediatos = Model.Count(t => t.Stock > 0);
+    int indiceOrden = 0;
 }
 
 <div class="container py-4">
-    <!-- Barra de Filtros y Buscador -->
-    <div class="controls-bar mb-4">
+    <!-- Hero Banner Flagship -->
+    <section class="hero-flagship mb-4 p-4 p-md-5">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-7">
+                <span class="hero-kicker d-inline-flex align-items-center gap-2 mb-3">
+                    <span class="pulse-dot"></span> TIENDA OFICIAL • COLECCIÓN 2026
+                </span>
+                <h1 class="hero-title mb-3">Tecnología Flagship al Alcance de tu Mano</h1>
+                <p class="hero-subtitle mb-4">
+                    Explora nuestra vitrina digital con garantía oficial de 12 meses, respaldo técnico certificado y planes de financiamiento flexibles hasta en 24 cuotas.
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="#controls-catalogo" class="btn btn-hero-primary rounded-pill px-4 py-2 fw-bold">
+                        Explorar Catálogo
+                    </a>
+                    <button type="button" id="btn-abrir-asistente" class="btn btn-hero-glow rounded-pill px-4 py-2 fw-bold">
+                        ✨ Encontrar mi Teléfono Ideal
+                    </button>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="row g-3">
+                    <div class="col-4">
+                        <div class="hero-stat-card text-center p-3">
+                            <span class="hero-stat-number d-block">@totalModelos</span>
+                            <small class="hero-stat-label">Modelos</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="hero-stat-card text-center p-3">
+                            <span class="hero-stat-number d-block">@totalMarcas</span>
+                            <small class="hero-stat-label">Marcas</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="hero-stat-card text-center p-3">
+                            <span class="hero-stat-number d-block text-emerald">@disponiblesInmediatos</span>
+                            <small class="hero-stat-label">En Stock</small>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="hero-benefit-strip px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span>🛡️ Garantía 12 meses</span>
+                            <span>🧮 Simulador de cuotas</span>
+                            <span>⚖️ Comparador Pro</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Barra de Filtros, Favoritos, Buscador y Ordenamiento -->
+    <div id="controls-catalogo" class="controls-bar mb-4">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="filtros-marca">
-            <button type="button" class="btn filter-pill active" data-marca="Todas">Todas</button>
-            @foreach (var marca in Model.Select(t => t.Marca).Distinct())
+            <button type="button" class="btn filter-pill active" data-marca="Todas">Todas (@totalModelos)</button>
+            <button type="button" class="btn filter-pill filter-fav-pill" data-marca="__FAVORITOS__">
+                ♥ Favoritos (<span id="fav-count">0</span>)
+            </button>
+            @foreach (var marca in Model.Select(t => t.Marca).Distinct().OrderBy(m => m))
             {
                 <button type="button" class="btn filter-pill" data-marca="@marca">@marca</button>
             }
         </div>
 
-        <div class="row">
+        <div class="row g-3 align-items-center">
             <div class="col-md-6 col-lg-5">
                 <div class="search-wrapper position-relative">
                     <span class="search-icon">🔍</span>
                     <input type="text" id="buscador-catalogo" class="form-control search-premium" placeholder="Buscar modelo, marca o capacidad..." />
                     <button type="button" id="btn-limpiar-busqueda" class="btn-clear-search d-none" title="Limpiar búsqueda">&times;</button>
                 </div>
+            </div>
+
+            <div class="col-sm-6 col-md-3 col-lg-3">
+                <select id="ordenar-catalogo" class="form-select sort-premium" aria-label="Ordenar catálogo">
+                    <option value="default">Ordenar: Destacados</option>
+                    <option value="precio-asc">Precio: menor a mayor</option>
+                    <option value="precio-desc">Precio: mayor a menor</option>
+                    <option value="stock-desc">Mayor disponibilidad</option>
+                    <option value="nombre-asc">Nombre (A - Z)</option>
+                </select>
+            </div>
+
+            <div class="col-sm-6 col-md-3 col-lg-4 text-sm-end">
+                <span id="contador-resultados" class="results-counter-pill">
+                    Mostrando @totalModelos de @totalModelos equipos
+                </span>
             </div>
         </div>
     </div>
@@ -34,12 +110,43 @@
     <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4" id="lista-telefonos">
         @foreach (var tel in Model)
         {
+            var cuotaMensual = tel.Precio / 12m;
+            var esDestacado = tel.Precio >= 899m && tel.Stock > 0;
             <div class="col tarjeta-telefono"
+                 data-orden="@(indiceOrden++)"
+                 data-id="@tel.Id"
                  data-marca="@tel.Marca"
+                 data-modelo="@tel.Modelo"
+                 data-modelo-lower="@tel.Modelo.ToLower()"
+                 data-almacenamiento="@tel.Almacenamiento"
+                 data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                 data-stock="@tel.Stock"
+                 data-imagen="@tel.ImagenUrl"
                  data-busqueda="@($"{tel.Marca} {tel.Modelo} {tel.Almacenamiento}".ToLower())">
                 <div class="product-card-premium h-100 d-flex flex-column">
                     <!-- Escenario de Imagen -->
                     <div class="product-img-stage">
+                        <div class="stage-top-left-actions">
+                            <button type="button"
+                                    class="btn-compare-float"
+                                    data-id="@tel.Id"
+                                    data-marca="@tel.Marca"
+                                    data-modelo="@tel.Modelo"
+                                    data-almacenamiento="@tel.Almacenamiento"
+                                    data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                    data-stock="@tel.Stock"
+                                    data-imagen="@tel.ImagenUrl"
+                                    title="Agregar al comparador">
+                                ⇄ Comparar
+                            </button>
+                            <button type="button"
+                                    class="btn-fav-float"
+                                    data-id="@tel.Id"
+                                    title="Guardar en favoritos">
+                                ♡
+                            </button>
+                        </div>
+
                         @if (tel.Stock > 0 && tel.Stock <= 5)
                         {
                             <span class="floating-alert alert-low">¡Últimas @tel.Stock uds!</span>
@@ -48,6 +155,7 @@
                         {
                             <span class="floating-alert alert-out">Agotado</span>
                         }
+
                         <img src="@tel.ImagenUrl"
                              alt="@tel.Marca @tel.Modelo"
                              onerror="this.onerror=null;this.src='/images/telefono-default.png';">
@@ -55,8 +163,15 @@
 
                     <!-- Cuerpo de la Tarjeta -->
                     <div class="p-4 d-flex flex-column flex-grow-1">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="brand-tag">@tel.Marca</span>
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="brand-tag">@tel.Marca</span>
+                                @if (esDestacado)
+                                {
+                                    <span class="featured-badge">★ Destacado</span>
+                                }
+                            </div>
+
                             @if (tel.Stock > 5)
                             {
                                 <span class="stock-pill stock-ok">En stock (@tel.Stock)</span>
@@ -77,7 +192,8 @@
                         <div class="mt-auto pt-3 border-top border-light-subtle d-flex justify-content-between align-items-center">
                             <div>
                                 <small class="text-muted d-block" style="font-size: 0.72rem; line-height: 1;">Contado</small>
-                                <span class="product-price">$@tel.Precio.ToString("N2")</span>
+                                <span class="product-price d-block">$@tel.Precio.ToString("N2")</span>
+                                <small class="installment-hint">o 12x $@cuotaMensual.ToString("N2")/mes</small>
                             </div>
                             <button type="button"
                                     class="btn btn-premium-detail btn-abrir-modal"
@@ -98,9 +214,104 @@
     </div>
 </div>
 
-<!-- MODAL FICHA TÉCNICA -->
+<!-- BARRA FLOTANTE DEL COMPARADOR -->
+<div id="barra-comparador" class="compare-dock d-none">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="badge rounded-pill bg-primary px-3 py-2">Comparador (<span id="comp-count">0</span>/2)</span>
+            <div id="comp-slots" class="d-flex align-items-center gap-2 flex-wrap"></div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" id="btn-limpiar-comparador" class="btn btn-sm btn-outline-light rounded-pill px-3">Limpiar</button>
+            <button type="button" id="btn-abrir-comparador" class="btn btn-sm btn-light rounded-pill px-4 fw-bold" disabled>
+                Comparar ahora
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL ASISTENTE: ENCUENTRA TU TELÉFONO IDEAL -->
+<div id="modalAsistente" class="custom-modal-overlay" style="display: none;">
+    <div class="custom-modal-dialog" style="max-width: 780px;">
+        <div class="modal-glass-card overflow-hidden">
+            <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Recomendador Inteligente</span>
+                    <h5 class="mb-0 fw-bold text-white">✨ ENCUENTRA TU TELÉFONO IDEAL</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" onclick="cerrarModalAsistente()"></button>
+            </div>
+
+            <div class="p-4 bg-white">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-muted text-uppercase">1. ¿Qué priorizas más?</label>
+                        <select id="quiz-uso" class="form-select rounded-3">
+                            <option value="flagship">💎 Máxima potencia y lujo</option>
+                            <option value="camara">📸 Fotografía y video Pro</option>
+                            <option value="gaming">🎮 Gaming y pantalla fluida</option>
+                            <option value="diario">🔋 Batería y uso diario</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-muted text-uppercase">2. Ecosistema favorito</label>
+                        <select id="quiz-so" class="form-select rounded-3">
+                            <option value="todos">🌐 Cualquiera (iOS o Android)</option>
+                            <option value="ios">🍎 Apple iOS</option>
+                            <option value="android">🤖 Android</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-muted text-uppercase">3. Presupuesto máximo</label>
+                        <select id="quiz-presupuesto" class="form-select rounded-3">
+                            <option value="9999">Sin límite de presupuesto</option>
+                            <option value="1000">Hasta $1,000</option>
+                            <option value="700">Hasta $700</option>
+                            <option value="450">Hasta $450</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-grid mb-4">
+                    <button type="button" id="btn-calcular-recomendacion" class="btn btn-dark rounded-pill py-2 fw-bold">
+                        Analizar Catálogo y Mostrar Recomendados
+                    </button>
+                </div>
+
+                <div id="resultados-asistente"></div>
+            </div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-end">
+                <button type="button" class="btn btn-outline-dark rounded-pill px-4 fw-semibold" onclick="cerrarModalAsistente()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL COMPARADOR CARA A CARA -->
+<div id="modalComparador" class="custom-modal-overlay" style="display: none;">
+    <div class="custom-modal-dialog" style="max-width: 920px;">
+        <div class="modal-glass-card overflow-hidden">
+            <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Análisis Técnico Lado a Lado</span>
+                    <h5 class="mb-0 fw-bold text-white">COMPARADOR SMARTPHONE PRO</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" onclick="cerrarModalComparador()"></button>
+            </div>
+
+            <div class="p-4 bg-white" id="cuerpo-comparador"></div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-end">
+                <button type="button" class="btn btn-dark rounded-pill px-4 fw-semibold" onclick="cerrarModalComparador()">Cerrar Comparador</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL FICHA TÉCNICA + SIMULADOR DE CUOTAS -->
 <div id="modalPersonalizado" class="custom-modal-overlay" style="display: none;">
-    <div class="custom-modal-dialog">
+    <div class="custom-modal-dialog" style="max-width: 860px;">
         <div class="modal-glass-card overflow-hidden">
             <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
                 <div>
@@ -113,12 +324,15 @@
             <div class="p-4 p-md-5 bg-white">
                 <div class="row g-4 align-items-center">
                     <div class="col-md-5">
-                        <div class="modal-img-box mb-3">
+                        <div id="modal-img-stage" class="modal-img-box mb-3">
                             <img id="det-imagen" src="" alt="Teléfono" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
                         </div>
 
                         <div class="p-3 rounded-4 bg-light border border-light-subtle">
-                            <label class="small fw-bold text-muted mb-2 d-block text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.5px;">Acabados Disponibles</label>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.7rem; letter-spacing: 0.5px;">Acabados Disponibles</label>
+                                <small id="color-seleccionado-label" class="fw-bold text-primary" style="font-size: 0.72rem;"></small>
+                            </div>
                             <div class="d-flex flex-wrap gap-2" id="contenedor-colores"></div>
                         </div>
                     </div>
@@ -130,42 +344,64 @@
                         </div>
                         <h2 id="det-modelo" class="fw-bold mb-3" style="letter-spacing: -0.02em;"></h2>
 
-                        <div class="specs-grid rounded-4 border bg-light p-3 mb-4">
-                            <div class="d-flex justify-content-between py-2 border-bottom">
+                        <div class="specs-grid rounded-4 border bg-light p-3 mb-3">
+                            <div class="d-flex justify-content-between py-1 border-bottom">
                                 <span class="text-muted small">Código de Referencia</span>
                                 <span id="det-id" class="fw-bold small text-dark"></span>
                             </div>
-                            <div class="d-flex justify-content-between py-2 border-bottom">
+                            <div class="d-flex justify-content-between py-1 border-bottom">
                                 <span class="text-muted small">Capacidad Interna</span>
                                 <span id="det-almacenamiento" class="fw-bold small text-dark"></span>
                             </div>
-                            <div class="d-flex justify-content-between py-2 border-bottom">
+                            <div class="d-flex justify-content-between py-1 border-bottom">
                                 <span class="text-muted small">Disponibilidad</span>
                                 <span id="det-stock" class="fw-bold small text-dark"></span>
                             </div>
-                            <div class="d-flex justify-content-between pt-2">
+                            <div class="d-flex justify-content-between pt-1">
                                 <span class="text-muted small">Garantía</span>
                                 <span class="fw-bold small text-dark">12 meses oficial de fábrica</span>
                             </div>
                         </div>
 
-                        <div class="price-box p-3 rounded-4 d-flex justify-content-between align-items-center">
-                            <div>
-                                <small class="text-muted d-block">Precio de contado</small>
-                                <span id="det-precio" class="fs-3 fw-bold text-dark"></span>
+                        <!-- Simulador Interactivo de Prima y Cuotas -->
+                        <div class="price-box p-3 rounded-4">
+                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-primary-subtle">
+                                <div>
+                                    <small class="text-muted d-block">Precio de contado</small>
+                                    <span id="det-precio" class="fs-3 fw-bold text-dark"></span>
+                                </div>
+                                <div class="text-end">
+                                    <small class="text-muted d-block">Cuota estimada</small>
+                                    <span id="det-cuotas" class="fs-5 fw-bold text-primary"></span>
+                                </div>
                             </div>
-                            <div class="text-end">
-                                <small class="text-muted d-block">Financiamiento (12x)</small>
-                                <span id="det-cuotas" class="fw-bold text-primary"></span>
+
+                            <div class="row g-2 align-items-center small pt-1">
+                                <div class="col-7">
+                                    <label for="sim-prima" class="form-label mb-1 fw-semibold text-muted d-flex justify-content-between">
+                                        <span>Prima inicial:</span>
+                                        <strong id="sim-prima-val" class="text-dark">$0.00</strong>
+                                    </label>
+                                    <input type="range" class="form-range" id="sim-prima" min="0" max="500" step="10" value="0">
+                                </div>
+                                <div class="col-5">
+                                    <label for="sim-plazo" class="form-label mb-1 fw-semibold text-muted">Plazo:</label>
+                                    <select id="sim-plazo" class="form-select form-select-sm rounded-pill fw-semibold">
+                                        <option value="6">6 meses</option>
+                                        <option value="12" selected>12 meses</option>
+                                        <option value="18">18 meses</option>
+                                        <option value="24">24 meses</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="px-4 py-3 bg-light border-top d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-light border rounded-pill px-4 fw-semibold" onclick="cerrarModal()">Cerrar</button>
-                <a id="btn-modal-vender" href="/Home/Panel" class="btn btn-dark rounded-pill px-4 fw-bold">Registrar Venta</a>
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small class="text-muted">Disponible en tienda física • Factura y garantía incluida</small>
+                <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" onclick="cerrarModal()">Cerrar</button>
             </div>
         </div>
     </div>
@@ -179,8 +415,112 @@
         background: radial-gradient(circle at 10% 5%, #e0e7ff 0%, transparent 40%), radial-gradient(circle at 90% 15%, #dbeafe 0%, transparent 45%), linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
         color: #0f172a;
         min-height: 100vh;
+        padding-bottom: 5rem;
     }
 
+    /* Hero Banner Flagship */
+    .hero-flagship {
+        background: radial-gradient(circle at 85% 20%, rgba(37, 99, 235, 0.35) 0%, transparent 50%), linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        border-radius: 28px;
+        color: #ffffff;
+        box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .hero-kicker {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #bfdbfe;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        padding: 0.35rem 0.85rem;
+        border-radius: 999px;
+    }
+
+    .pulse-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #34d399;
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+    }
+
+    .hero-title {
+        font-weight: 800;
+        font-size: clamp(1.75rem, 3vw, 2.5rem);
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+    }
+
+    .hero-subtitle {
+        color: #cbd5e1;
+        font-size: 0.96rem;
+        max-width: 560px;
+    }
+
+    .btn-hero-primary {
+        background: #ffffff;
+        color: #0f172a;
+        border: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+        .btn-hero-primary:hover {
+            background: #f8fafc;
+            color: #0f172a;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(255, 255, 255, 0.2);
+        }
+
+    .btn-hero-glow {
+        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-shadow: 0 8px 22px rgba(37, 99, 235, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+        .btn-hero-glow:hover {
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(79, 70, 229, 0.55);
+        }
+
+    .hero-stat-card {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 20px;
+        backdrop-filter: blur(8px);
+    }
+
+    .hero-stat-number {
+        font-size: 1.65rem;
+        font-weight: 800;
+        line-height: 1.1;
+    }
+
+    .text-emerald {
+        color: #34d399;
+    }
+
+    .hero-stat-label {
+        color: #94a3b8;
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .hero-benefit-strip {
+        background: rgba(15, 23, 42, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        font-size: 0.78rem;
+        color: #e2e8f0;
+    }
+
+    /* Filtros y Controles */
     .filter-pill {
         border-radius: 999px;
         padding: 0.45rem 1.1rem;
@@ -206,6 +546,11 @@
             box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
         }
 
+    .filter-fav-pill.active {
+        background: #e11d48;
+        border-color: #e11d48;
+    }
+
     .search-wrapper {
         position: relative;
     }
@@ -220,20 +565,41 @@
         pointer-events: none;
     }
 
-    .search-premium {
+    .search-premium, .sort-premium {
         border-radius: 999px;
-        padding: 0.7rem 2.5rem 0.7rem 2.75rem;
         border: 1px solid rgba(15, 23, 42, 0.1);
-        background: rgba(255, 255, 255, 0.9);
-        font-size: 0.92rem;
+        background-color: rgba(255, 255, 255, 0.92);
+        font-size: 0.9rem;
         box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
     }
 
-        .search-premium:focus {
-            background: #ffffff;
+    .search-premium {
+        padding: 0.7rem 2.5rem 0.7rem 2.75rem;
+    }
+
+    .sort-premium {
+        padding: 0.7rem 1.25rem;
+        font-weight: 600;
+        color: #334155;
+        cursor: pointer;
+    }
+
+        .search-premium:focus, .sort-premium:focus {
+            background-color: #ffffff;
             border-color: #0f172a;
             box-shadow: 0 0 0 4px rgba(15, 23, 42, 0.08);
         }
+
+    .results-counter-pill {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        padding: 0.45rem 1rem;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #475569;
+    }
 
     .btn-clear-search {
         position: absolute;
@@ -299,6 +665,59 @@
         transform: scale(1.06);
     }
 
+    .stage-top-left-actions {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .btn-compare-float, .btn-fav-float {
+        border: 1px solid rgba(15, 23, 42, 0.1);
+        background: rgba(255, 255, 255, 0.88);
+        color: #334155;
+        font-size: 0.72rem;
+        font-weight: 700;
+        border-radius: 999px;
+        backdrop-filter: blur(6px);
+        transition: all 0.2s ease;
+    }
+
+    .btn-compare-float {
+        padding: 0.32rem 0.75rem;
+    }
+
+    .btn-fav-float {
+        width: 28px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        padding: 0;
+    }
+
+        .btn-compare-float:hover, .btn-fav-float:hover {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 4px 10px rgba(15, 23, 42, 0.1);
+        }
+
+    .btn-compare-float.selected {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+    }
+
+    .btn-fav-float.active {
+        background: #ffe4e6;
+        color: #e11d48;
+        border-color: #fecdd3;
+    }
+
     .floating-alert {
         position: absolute;
         top: 14px;
@@ -330,6 +749,16 @@
         color: #334155;
         background: #f1f5f9;
         padding: 0.3rem 0.75rem;
+        border-radius: 999px;
+    }
+
+    .featured-badge {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: #4338ca;
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+        padding: 0.25rem 0.6rem;
         border-radius: 999px;
     }
 
@@ -374,6 +803,13 @@
         font-size: 1.4rem;
         letter-spacing: -0.025em;
         color: #0f172a;
+        line-height: 1.15;
+    }
+
+    .installment-hint {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #2563eb;
     }
 
     .btn-premium-detail {
@@ -398,7 +834,35 @@
         border-radius: 24px;
     }
 
-    /* Modal */
+    /* Dock flotante Comparador */
+    .compare-dock {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(94%, 860px);
+        background: rgba(15, 23, 42, 0.94);
+        backdrop-filter: blur(12px);
+        color: #ffffff;
+        padding: 0.85rem 1.25rem;
+        border-radius: 22px;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        z-index: 9990;
+    }
+
+    .comp-chip {
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 0.28rem 0.75rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    /* Modales */
     .custom-modal-overlay {
         position: fixed;
         top: 0;
@@ -411,11 +875,14 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        padding: 1rem;
     }
 
     .custom-modal-dialog {
         max-width: 820px;
-        width: 92%;
+        width: 100%;
+        max-height: 92vh;
+        overflow-y: auto;
     }
 
     .modal-glass-card {
@@ -437,6 +904,7 @@
         justify-content: center;
         padding: 0.75rem 0.5rem;
         overflow: hidden;
+        transition: background 0.35s ease;
     }
 
         .modal-img-box img {
@@ -450,6 +918,21 @@
             box-shadow: none;
         }
 
+    .swatch-pill {
+        cursor: pointer;
+        border: 2px solid transparent;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+        .swatch-pill:hover {
+            transform: scale(1.05);
+        }
+
+        .swatch-pill.active-swatch {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
+        }
+
     .price-box {
         background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
         border: 1px solid #dbeafe;
@@ -459,20 +942,74 @@
 @section Scripts {
     <script>
         let marcaActiva = 'Todas';
+        const totalCatalogo = @totalModelos;
         const inputBuscador = document.getElementById('buscador-catalogo');
+        const selectOrden = document.getElementById('ordenar-catalogo');
         const btnLimpiar = document.getElementById('btn-limpiar-busqueda');
         const mensajeSinResultados = document.getElementById('sin-resultados');
+        const contadorResultados = document.getElementById('contador-resultados');
+        const listaTelefonos = document.getElementById('lista-telefonos');
 
-        function filtrarCatalogo() {
+        /* --- Favoritos en localStorage --- */
+        let favoritosIds = JSON.parse(localStorage.getItem('innova_favoritos') || '[]');
+        const favCountEl = document.getElementById('fav-count');
+
+        function actualizarFavoritosUI() {
+            favCountEl.textContent = favoritosIds.length;
+            document.querySelectorAll('.btn-fav-float').forEach(btn => {
+                const esFav = favoritosIds.includes(btn.dataset.id);
+                btn.classList.toggle('active', esFav);
+                btn.textContent = esFav ? '♥' : '♡';
+            });
+        }
+
+        document.querySelectorAll('.btn-fav-float').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                if (favoritosIds.includes(id)) {
+                    favoritosIds = favoritosIds.filter(f => f !== id);
+                } else {
+                    favoritosIds.push(id);
+                }
+                localStorage.setItem('innova_favoritos', JSON.stringify(favoritosIds));
+                actualizarFavoritosUI();
+                if (marcaActiva === '__FAVORITOS__') filtrarYOrdenarCatalogo();
+            });
+        });
+
+        actualizarFavoritosUI();
+
+        /* --- Filtro y Ordenamiento --- */
+        function filtrarYOrdenarCatalogo() {
             const texto = inputBuscador.value.trim().toLowerCase();
+            const criterioOrden = selectOrden.value;
             btnLimpiar.classList.toggle('d-none', texto.length === 0);
 
-            let visibles = 0;
-            document.querySelectorAll('.tarjeta-telefono').forEach(tarjeta => {
-                const marcaTarjeta = tarjeta.getAttribute('data-marca');
-                const textoTarjeta = tarjeta.getAttribute('data-busqueda');
+            const tarjetas = Array.from(listaTelefonos.querySelectorAll('.tarjeta-telefono'));
 
-                const coincideMarca = (marcaActiva === 'Todas' || marcaTarjeta === marcaActiva);
+            tarjetas.sort((a, b) => {
+                if (criterioOrden === 'precio-asc') {
+                    return parseFloat(a.dataset.precio) - parseFloat(b.dataset.precio);
+                } else if (criterioOrden === 'precio-desc') {
+                    return parseFloat(b.dataset.precio) - parseFloat(a.dataset.precio);
+                } else if (criterioOrden === 'stock-desc') {
+                    return parseInt(b.dataset.stock) - parseInt(a.dataset.stock);
+                } else if (criterioOrden === 'nombre-asc') {
+                    return a.dataset.modeloLower.localeCompare(b.dataset.modeloLower);
+                }
+                return parseInt(a.dataset.orden) - parseInt(b.dataset.orden);
+            });
+
+            let visibles = 0;
+            tarjetas.forEach(tarjeta => {
+                listaTelefonos.appendChild(tarjeta);
+                const marcaTarjeta = tarjeta.dataset.marca;
+                const textoTarjeta = tarjeta.dataset.busqueda;
+                const idTarjeta = tarjeta.dataset.id;
+
+                const coincideMarca = (marcaActiva === 'Todas')
+                    || (marcaActiva === '__FAVORITOS__' && favoritosIds.includes(idTarjeta))
+                    || (marcaTarjeta === marcaActiva);
                 const coincideTexto = (texto === '' || textoTarjeta.includes(texto));
 
                 if (coincideMarca && coincideTexto) {
@@ -483,6 +1020,7 @@
                 }
             });
 
+            contadorResultados.textContent = `Mostrando ${visibles} de ${totalCatalogo} equipos`;
             mensajeSinResultados.classList.toggle('d-none', visibles > 0);
         }
 
@@ -490,21 +1028,385 @@
             boton.addEventListener('click', () => {
                 document.querySelectorAll('#filtros-marca button').forEach(b => b.classList.remove('active'));
                 boton.classList.add('active');
-
-                marcaActiva = boton.getAttribute('data-marca');
-                filtrarCatalogo();
+                marcaActiva = boton.dataset.marca;
+                filtrarYOrdenarCatalogo();
             });
         });
 
-        inputBuscador.addEventListener('input', filtrarCatalogo);
+        inputBuscador.addEventListener('input', filtrarYOrdenarCatalogo);
+        selectOrden.addEventListener('change', filtrarYOrdenarCatalogo);
 
         btnLimpiar.addEventListener('click', () => {
             inputBuscador.value = '';
-            filtrarCatalogo();
+            filtrarYOrdenarCatalogo();
             inputBuscador.focus();
         });
 
+        /* --- Ficha Técnica Técnica Móvil (por Marca/Modelo/Precio) --- */
+        function obtenerSpecsMovil(eq) {
+            const marca = eq.marca.toLowerCase();
+            const mod = eq.modelo.toLowerCase();
+            const esUltraOProMax = mod.includes('ultra') || mod.includes('pro max') || mod.includes('fold') || mod.includes('rog') || mod.includes('magic');
+            const esProOPlus = mod.includes('pro') || mod.includes('plus') || mod.includes('edge') || mod.includes('pixel') || mod.includes('xperia 1');
+
+            let so = 'Android 15';
+            if (marca.includes('apple')) so = 'iOS 18';
+            else if (marca.includes('huawei')) so = 'EMUI / HarmonyOS';
+
+            let gama = 'Gama Media';
+            if (eq.precio >= 950 || esUltraOProMax) gama = 'Flagship Premium';
+            else if (eq.precio >= 550 || esProOPlus) gama = 'Gama Alta';
+
+            let pantalla = '6.67" AMOLED FHD+ (120Hz)';
+            if (marca.includes('apple')) {
+                pantalla = esUltraOProMax ? '6.9" Super Retina XDR ProMotion (120Hz)' : (esProOPlus ? '6.3" Super Retina XDR (120Hz)' : '6.1" Super Retina XDR OLED');
+            } else if (marca.includes('samsung')) {
+                pantalla = esUltraOProMax ? '6.8" Dynamic AMOLED 2X QHD+ (120Hz)' : '6.6" Super AMOLED+ FHD+ (120Hz)';
+            } else if (marca.includes('asus')) {
+                pantalla = '6.78" AMOLED LTPO Gaming (165Hz)';
+            } else if (marca.includes('sony')) {
+                pantalla = '6.5" OLED CinemaWide HDR (120Hz)';
+            } else if (eq.precio >= 750) {
+                pantalla = '6.7" LTPO AMOLED 1.5K (120Hz)';
+            }
+
+            let camara = '50 MP Principal OIS + Gran Angular';
+            if (marca.includes('apple')) {
+                camara = (esUltraOProMax || esProOPlus) ? 'Triple 48 MP ProRAW + Teleobjetivo 5x' : 'Dual 48 MP Fusion + Ultra Gran Angular';
+            } else if (marca.includes('samsung')) {
+                camara = esUltraOProMax ? 'Cuádruple 200 MP + Zoom Óptico 5x/10x' : 'Triple 50 MP OIS + Teleobjetivo 3x';
+            } else if (marca.includes('google')) {
+                camara = '50 MP Octa PD + Procesamiento Pixel AI';
+            } else if (marca.includes('sony')) {
+                camara = '48 MP Sensor Exmor T (Óptica ZEISS)';
+            } else if (eq.precio >= 700) {
+                camara = 'Triple 50 MP Óptica Profesional (OIS)';
+            }
+
+            let bateria = '5,000 mAh • Carga Rápida 45W';
+            if (marca.includes('apple')) {
+                bateria = esUltraOProMax ? '4,685 mAh • Carga rápida + MagSafe' : '3,582 mAh • Carga rápida + MagSafe';
+            } else if (marca.includes('samsung')) {
+                bateria = esUltraOProMax ? '5,000 mAh • Carga Super Rápida 45W' : '4,900 mAh • Carga Rápida 25W/45W';
+            } else if (marca.includes('xiaomi') || marca.includes('realme') || marca.includes('oneplus') || marca.includes('honor') || marca.includes('vivo') || marca.includes('oppo')) {
+                bateria = '5,200 mAh • Carga Ultra Rápida 90W-120W';
+            } else if (marca.includes('asus')) {
+                bateria = '5,500 mAh • HyperCharge 65W + Bypass';
+            }
+
+            const red = eq.precio >= 650 ? '5G • Wi-Fi 7 • NFC' : '5G • Wi-Fi 6 • NFC';
+
+            return { so, gama, pantalla, camara, bateria, red };
+        }
+
+        /* --- Comparador Cara a Cara con Veredicto Inteligente --- */
+        let equiposComparar = [];
+        const dockComparador = document.getElementById('barra-comparador');
+        const compCount = document.getElementById('comp-count');
+        const compSlots = document.getElementById('comp-slots');
+        const btnAbrirComparador = document.getElementById('btn-abrir-comparador');
+        const modalComparador = document.getElementById('modalComparador');
+
+        function actualizarDockComparador() {
+            compCount.textContent = equiposComparar.length;
+            dockComparador.classList.toggle('d-none', equiposComparar.length === 0);
+
+            compSlots.innerHTML = equiposComparar.map(eq => `
+                <span class="comp-chip">
+                    ${eq.marca} ${eq.modelo}
+                    <button type="button" class="btn-close btn-close-white btn-quitar-comp" data-id="${eq.id}" style="font-size: 0.6rem;"></button>
+                </span>
+            `).join('');
+
+            btnAbrirComparador.disabled = equiposComparar.length < 2;
+            btnAbrirComparador.textContent = equiposComparar.length === 2 ? 'Comparar ahora' : 'Elige 1 más';
+
+            document.querySelectorAll('.btn-compare-float').forEach(btn => {
+                const activo = equiposComparar.some(e => e.id === btn.dataset.id);
+                btn.classList.toggle('selected', activo);
+                btn.textContent = activo ? '✓ Seleccionado' : '⇄ Comparar';
+            });
+        }
+
+        compSlots.addEventListener('click', (e) => {
+            const btnQuitar = e.target.closest('.btn-quitar-comp');
+            if (!btnQuitar) return;
+            equiposComparar = equiposComparar.filter(eq => eq.id !== btnQuitar.dataset.id);
+            actualizarDockComparador();
+        });
+
+        document.querySelectorAll('.btn-compare-float').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.dataset.id;
+                const yaExiste = equiposComparar.some(e => e.id === id);
+
+                if (yaExiste) {
+                    equiposComparar = equiposComparar.filter(e => e.id !== id);
+                    actualizarDockComparador();
+                    return;
+                }
+
+                if (equiposComparar.length >= 2) {
+                    equiposComparar.shift();
+                }
+
+                equiposComparar.push({
+                    id: id,
+                    marca: btn.dataset.marca,
+                    modelo: btn.dataset.modelo,
+                    almacenamiento: btn.dataset.almacenamiento,
+                    precio: parseFloat(btn.dataset.precio),
+                    stock: parseInt(btn.dataset.stock),
+                    imagen: btn.dataset.imagen
+                });
+
+                actualizarDockComparador();
+            });
+        });
+
+        document.getElementById('btn-limpiar-comparador').addEventListener('click', () => {
+            equiposComparar = [];
+            actualizarDockComparador();
+        });
+
+        function extraerGB(textoAlm) {
+            const num = parseInt(textoAlm) || 0;
+            return textoAlm.toLowerCase().includes('tb') ? num * 1024 : num;
+        }
+
+        btnAbrirComparador.addEventListener('click', () => {
+            if (equiposComparar.length < 2) return;
+            const [a, b] = equiposComparar;
+            const diffPrecio = Math.abs(a.precio - b.precio).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const masBaratoId = a.precio < b.precio ? a.id : (b.precio < a.precio ? b.id : null);
+            const gbA = extraerGB(a.almacenamiento);
+            const gbB = extraerGB(b.almacenamiento);
+            const masEspacioId = gbA > gbB ? a.id : (gbB > gbA ? b.id : null);
+
+            let veredictoTexto = 'Ambos modelos ofrecen un equilibrio excelente en su categoría.';
+            if (masBaratoId === a.id && masEspacioId === b.id) {
+                veredictoTexto = `El <strong>${a.modelo}</strong> te ahorra <strong>$${diffPrecio}</strong>, mientras que el <strong>${b.modelo}</strong> te da mayor capacidad (${b.almacenamiento}).`;
+            } else if (masBaratoId === b.id && masEspacioId === a.id) {
+                veredictoTexto = `El <strong>${b.modelo}</strong> te ahorra <strong>$${diffPrecio}</strong>, mientras que el <strong>${a.modelo}</strong> te da mayor capacidad (${a.almacenamiento}).`;
+            } else if (masBaratoId) {
+                const ganadorPrecio = masBaratoId === a.id ? a : b;
+                veredictoTexto = `El <strong>${ganadorPrecio.modelo}</strong> destaca por relación valor-precio con un ahorro directo de <strong>$${diffPrecio}</strong>.`;
+            }
+
+            const renderColumna = (eq) => {
+                const esMasEconomico = masBaratoId === eq.id;
+                const esMayorCapacidad = masEspacioId === eq.id;
+                const specs = obtenerSpecsMovil(eq);
+                return `
+                    <div class="col-md-6">
+                        <div class="border rounded-4 p-3 h-100 bg-light">
+                            <div class="modal-img-box mb-3 bg-white border">
+                                <img src="${eq.imagen}" alt="${eq.modelo}" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
+                                <div>
+                                    <span class="brand-tag">${eq.marca}</span>
+                                    <span class="featured-badge ms-1">${specs.gama}</span>
+                                </div>
+                                <div class="d-flex gap-1">
+                                    ${esMasEconomico ? `<span class="badge rounded-pill bg-success">🏆 Ahorras $${diffPrecio}</span>` : ''}
+                                    ${esMayorCapacidad ? `<span class="badge rounded-pill bg-primary">🏆 Más GB</span>` : ''}
+                                </div>
+                            </div>
+                            <h4 class="fw-bold mb-3">${eq.modelo}</h4>
+                            <ul class="list-group list-group-flush rounded-3 border mb-3 small">
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Almacenamiento</span>
+                                    <strong>${eq.almacenamiento}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Pantalla</span>
+                                    <strong class="text-end">${specs.pantalla}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Cámara</span>
+                                    <strong class="text-end">${specs.camara}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Batería</span>
+                                    <strong class="text-end">${specs.bateria}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Sistema / Red</span>
+                                    <strong class="text-end">${specs.so} • ${specs.red}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Precio Contado</span>
+                                    <strong class="fs-6 text-dark">$${eq.precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">12 Cuotas</span>
+                                    <strong class="text-primary">$${(eq.precio / 12).toFixed(2)} / mes</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between gap-2">
+                                    <span class="text-muted">Disponibilidad</span>
+                                    <strong>${eq.stock > 0 ? `${eq.stock} unidades` : 'Agotado'}</strong>
+                                </li>
+                            </ul>
+                            <button type="button"
+                                    data-open-id="${eq.id}"
+                                    class="btn btn-ver-desde-comp ${eq.stock > 0 ? 'btn-dark' : 'btn-outline-secondary'} w-100 rounded-pill fw-bold">
+                                ${eq.stock > 0 ? 'Simular Cuotas y Ficha' : 'Sin Existencias'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            };
+
+            document.getElementById('cuerpo-comparador').innerHTML = `
+                <div class="alert alert-primary rounded-4 small mb-3 d-flex align-items-center gap-2">
+                    <span>💡</span>
+                    <div>${veredictoTexto}</div>
+                </div>
+                <div class="row g-3">
+                    ${renderColumna(a)}
+                    ${renderColumna(b)}
+                </div>
+            `;
+            modalComparador.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        });
+
+        document.getElementById('cuerpo-comparador').addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-ver-desde-comp');
+            if (!btn) return;
+            const id = btn.dataset.openId;
+            cerrarModalComparador();
+            document.querySelector(`.btn-abrir-modal[data-id="${id}"]`)?.click();
+        });
+
+        function cerrarModalComparador() {
+            modalComparador.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+
+        modalComparador.addEventListener('click', (e) => {
+            if (e.target === modalComparador) cerrarModalComparador();
+        });
+
+        /* --- Asistente Interactivo: Encuentra tu Teléfono Ideal --- */
+        const modalAsistente = document.getElementById('modalAsistente');
+
+        document.getElementById('btn-abrir-asistente').addEventListener('click', () => {
+            modalAsistente.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            document.getElementById('btn-calcular-recomendacion').click();
+        });
+
+        function cerrarModalAsistente() {
+            modalAsistente.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+
+        modalAsistente.addEventListener('click', (e) => {
+            if (e.target === modalAsistente) cerrarModalAsistente();
+        });
+
+        document.getElementById('btn-calcular-recomendacion').addEventListener('click', () => {
+            const uso = document.getElementById('quiz-uso').value;
+            const so = document.getElementById('quiz-so').value;
+            const maxPresupuesto = parseFloat(document.getElementById('quiz-presupuesto').value);
+
+            const candidatos = Array.from(listaTelefonos.querySelectorAll('.tarjeta-telefono'))
+                .map(el => ({
+                    id: el.dataset.id,
+                    marca: el.dataset.marca,
+                    modelo: el.dataset.modelo,
+                    almacenamiento: el.dataset.almacenamiento,
+                    precio: parseFloat(el.dataset.precio),
+                    stock: parseInt(el.dataset.stock),
+                    imagen: el.dataset.imagen
+                }))
+                .filter(t => t.stock > 0 && t.precio <= maxPresupuesto)
+                .filter(t => {
+                    const esApple = t.marca.toLowerCase().includes('apple');
+                    if (so === 'ios') return esApple;
+                    if (so === 'android') return !esApple;
+                    return true;
+                });
+
+            const contenedorRes = document.getElementById('resultados-asistente');
+            if (candidatos.length === 0) {
+                contenedorRes.innerHTML = `
+                    <div class="alert alert-warning rounded-4 text-center mb-0">
+                        No hay modelos disponibles con esa combinación exacta. Prueba ampliando el presupuesto o eligiendo "Cualquiera" en ecosistema.
+                    </div>`;
+                return;
+            }
+
+            const puntuados = candidatos.map(t => {
+                let puntos = 72;
+                const mod = t.modelo.toLowerCase();
+                const mrc = t.marca.toLowerCase();
+
+                if (uso === 'flagship' && (t.precio >= 850 || mod.includes('ultra') || mod.includes('pro max'))) puntos += 25;
+                if (uso === 'camara' && (mod.includes('pro') || mod.includes('ultra') || mrc.includes('pixel') || mrc.includes('sony') || mrc.includes('apple'))) puntos += 24;
+                if (uso === 'gaming' && (mrc.includes('asus') || mrc.includes('xiaomi') || mrc.includes('oneplus') || mrc.includes('realme') || mod.includes('ultra'))) puntos += 24;
+                if (uso === 'diario' && t.precio <= 650) puntos += 22;
+
+                if (t.stock >= 5) puntos += 2;
+                return { ...t, match: Math.min(99, puntos) };
+            }).sort((a, b) => b.match - a.match || b.precio - a.precio).slice(0, 3);
+
+            contenedorRes.innerHTML = `
+                <div class="row g-3">
+                    ${puntuados.map((item, idx) => `
+                        <div class="col-md-4">
+                            <div class="border rounded-4 p-3 h-100 bg-light d-flex flex-column text-center">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge bg-dark rounded-pill">#${idx + 1} Opción</span>
+                                    <span class="badge bg-success rounded-pill">${item.match}% Match</span>
+                                </div>
+                                <div class="bg-white rounded-3 p-2 mb-2 border d-flex align-items-center justify-content-center" style="height: 135px;">
+                                    <img src="${item.imagen}" alt="${item.modelo}" style="height: 115px; width: auto; max-width: 90%; object-fit: contain;" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
+                                </div>
+                                <small class="text-muted fw-bold text-uppercase">${item.marca}</small>
+                                <h6 class="fw-bold mb-1">${item.modelo}</h6>
+                                <small class="text-muted mb-2">${item.almacenamiento}</small>
+                                <div class="fw-bold text-primary fs-5 mb-3 mt-auto">$${item.precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                                <button type="button" data-rec-id="${item.id}" class="btn btn-sm btn-dark rounded-pill w-100 fw-semibold btn-abrir-rec">
+                                    Ver Ficha y Cuotas
+                                </button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        });
+
+        document.getElementById('resultados-asistente').addEventListener('click', (e) => {
+            const btn = e.target.closest('.btn-abrir-rec');
+            if (!btn) return;
+            const id = btn.dataset.recId;
+            cerrarModalAsistente();
+            document.querySelector(`.btn-abrir-modal[data-id="${id}"]`)?.click();
+        });
+
+        /* --- Modal Ficha Técnica + Simulador de Prima y Cuotas --- */
         const modalEl = document.getElementById('modalPersonalizado');
+        const modalImgStage = document.getElementById('modal-img-stage');
+        const simPrima = document.getElementById('sim-prima');
+        const simPrimaVal = document.getElementById('sim-prima-val');
+        const simPlazo = document.getElementById('sim-plazo');
+        let precioModalActual = 0;
+
+        function recalcularCuotasModal() {
+            const prima = parseFloat(simPrima.value) || 0;
+            const meses = parseInt(simPlazo.value) || 12;
+            const saldo = Math.max(0, precioModalActual - prima);
+            const cuota = saldo / meses;
+
+            simPrimaVal.textContent = `$${prima.toFixed(2)}`;
+            document.getElementById('det-cuotas').textContent = `$${cuota.toFixed(2)} / mes`;
+        }
+
+        simPrima.addEventListener('input', recalcularCuotasModal);
+        simPlazo.addEventListener('change', recalcularCuotasModal);
 
         function cerrarModal() {
             modalEl.style.display = 'none';
@@ -516,18 +1418,68 @@
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && modalEl.style.display === 'flex') cerrarModal();
+            if (e.key === 'Escape') {
+                if (modalEl.style.display === 'flex') cerrarModal();
+                if (modalComparador.style.display === 'flex') cerrarModalComparador();
+                if (modalAsistente.style.display === 'flex') cerrarModalAsistente();
+            }
         });
+
+        function aplicarAcabadosInteractivos(marca) {
+            const contenedorColores = document.getElementById('contenedor-colores');
+            const labelColor = document.getElementById('color-seleccionado-label');
+            let acabados = [
+                { nombre: 'Negro Medianoche', clase: 'bg-dark text-white', aura: 'rgba(15, 23, 42, 0.16)' },
+                { nombre: 'Azul Zafiro', clase: 'bg-primary text-white', aura: 'rgba(37, 99, 235, 0.20)' },
+                { nombre: 'Plata Estelar', clase: 'bg-secondary text-white', aura: 'rgba(100, 116, 139, 0.18)' }
+            ];
+
+            if (marca.toLowerCase().includes('apple')) {
+                acabados = [
+                    { nombre: 'Titanio Negro', clase: 'bg-dark text-white', aura: 'rgba(15, 23, 42, 0.18)' },
+                    { nombre: 'Titanio Natural', clase: 'bg-secondary text-white', aura: 'rgba(148, 163, 184, 0.24)' },
+                    { nombre: 'Titanio Desierto', clase: 'bg-warning text-dark', aura: 'rgba(245, 158, 11, 0.22)' }
+                ];
+            } else if (marca.toLowerCase().includes('samsung')) {
+                acabados = [
+                    { nombre: 'Gris Titanio', clase: 'bg-dark text-white', aura: 'rgba(30, 41, 59, 0.18)' },
+                    { nombre: 'Violeta Cósmico', clase: 'bg-indigo text-white', aura: 'rgba(99, 102, 241, 0.22)', style: 'background:#4f46e5;' },
+                    { nombre: 'Verde Esmeralda', clase: 'bg-success text-white', aura: 'rgba(16, 185, 129, 0.20)' }
+                ];
+            }
+
+            contenedorColores.innerHTML = acabados.map((ac, idx) => `
+                <button type="button"
+                        class="badge rounded-pill ${ac.clase} px-3 py-2 swatch-pill ${idx === 0 ? 'active-swatch' : ''}"
+                        style="${ac.style || ''}"
+                        data-nombre="${ac.nombre}"
+                        data-aura="${ac.aura}">
+                    ${ac.nombre}
+                </button>
+            `).join('');
+
+            labelColor.textContent = acabados[0].nombre;
+            modalImgStage.style.background = `radial-gradient(circle, ${acabados[0].aura} 0%, #f5f5f7 72%)`;
+
+            contenedorColores.querySelectorAll('.swatch-pill').forEach(pill => {
+                pill.addEventListener('click', () => {
+                    contenedorColores.querySelectorAll('.swatch-pill').forEach(p => p.classList.remove('active-swatch'));
+                    pill.classList.add('active-swatch');
+                    labelColor.textContent = pill.dataset.nombre;
+                    modalImgStage.style.background = `radial-gradient(circle, ${pill.dataset.aura} 0%, #f5f5f7 72%)`;
+                });
+            });
+        }
 
         document.querySelectorAll('.btn-abrir-modal').forEach(btn => {
             btn.addEventListener('click', () => {
-                const id = btn.getAttribute('data-id');
-                const marca = btn.getAttribute('data-marca');
-                const modelo = btn.getAttribute('data-modelo');
-                const almacenamiento = btn.getAttribute('data-almacenamiento');
-                const precio = parseFloat(btn.getAttribute('data-precio'));
-                const stock = parseInt(btn.getAttribute('data-stock'));
-                const imagen = btn.getAttribute('data-imagen');
+                const id = btn.dataset.id;
+                const marca = btn.dataset.marca;
+                const modelo = btn.dataset.modelo;
+                const almacenamiento = btn.dataset.almacenamiento;
+                precioModalActual = parseFloat(btn.dataset.precio);
+                const stock = parseInt(btn.dataset.stock);
+                const imagen = btn.dataset.imagen;
 
                 document.getElementById('det-id').textContent = `#TEL-${id.padStart(3, '0')}`;
                 document.getElementById('det-marca').textContent = marca;
@@ -535,46 +1487,22 @@
                 document.getElementById('det-almacenamiento').textContent = almacenamiento;
                 document.getElementById('det-stock').textContent = `${stock} unidades disponibles`;
                 document.getElementById('det-imagen').src = imagen;
-                document.getElementById('det-precio').textContent = `$${precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                document.getElementById('det-cuotas').textContent = `$${(precio / 12).toFixed(2)} / mes`;
+                document.getElementById('det-precio').textContent = `$${precioModalActual.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-                const contenedorColores = document.getElementById('contenedor-colores');
-                if (marca.toLowerCase().includes('apple')) {
-                    contenedorColores.innerHTML = `
-                        <span class="badge rounded-pill bg-dark text-white px-3 py-1">Titanio Negro</span>
-                        <span class="badge rounded-pill bg-secondary text-white px-3 py-1">Titanio Natural</span>
-                        <span class="badge rounded-pill bg-warning text-dark px-3 py-1">Titanio Desierto</span>
-                    `;
-                } else if (marca.toLowerCase().includes('samsung')) {
-                    contenedorColores.innerHTML = `
-                        <span class="badge rounded-pill bg-dark text-white px-3 py-1">Gris Titanio</span>
-                        <span class="badge rounded-pill bg-secondary text-white px-3 py-1">Violeta Cósmico</span>
-                        <span class="badge rounded-pill bg-success text-white px-3 py-1">Verde Esmeralda</span>
-                    `;
-                } else {
-                    contenedorColores.innerHTML = `
-                        <span class="badge rounded-pill bg-dark text-white px-3 py-1">Negro Medianoche</span>
-                        <span class="badge rounded-pill bg-primary text-white px-3 py-1">Azul Zafiro</span>
-                    `;
-                }
+                // Configurar simulador de prima (hasta 50% del precio del equipo)
+                const maxPrima = Math.floor((precioModalActual * 0.5) / 10) * 10;
+                simPrima.max = maxPrima;
+                simPrima.value = 0;
+                simPlazo.value = '12';
+                recalcularCuotasModal();
+
+                aplicarAcabadosInteractivos(marca);
 
                 const estadoEl = document.getElementById('det-estado');
-                const btnVender = document.getElementById('btn-modal-vender');
-
                 if (stock > 0) {
                     estadoEl.innerHTML = '<span class="stock-pill stock-ok">Entrega inmediata</span>';
-                    btnVender.href = `/Home/Panel?telefonoId=${id}#seccion-ventas`;
-                    btnVender.classList.remove('disabled', 'btn-secondary');
-                    btnVender.classList.add('btn-dark');
-                    btnVender.textContent = 'Registrar Venta';
-                    btnVender.style.pointerEvents = 'auto';
                 } else {
                     estadoEl.innerHTML = '<span class="stock-pill stock-out">Sin existencias</span>';
-                    btnVender.href = '#';
-                    btnVender.classList.add('disabled', 'btn-secondary');
-                    btnVender.classList.remove('btn-dark');
-                    btnVender.textContent = 'Sin Stock';
-                    btnVender.style.pointerEvents = 'none';
                 }
 
                 modalEl.style.display = 'flex';

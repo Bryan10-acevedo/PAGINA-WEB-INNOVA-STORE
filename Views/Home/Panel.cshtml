@@ -17,11 +17,12 @@
     int stockTotal = telefonos.Sum(t => t.Stock);
     decimal totalNomina = empleados.Sum(e => e.SalarioBase + e.Bonos - e.Deducciones);
     int garantiasPendientes = garantias.Count(g => g.Estado != "Entregado");
+    var stockCritico = telefonos.Where(t => t.Stock <= 5).OrderBy(t => t.Stock).ThenBy(t => t.Marca).ToList();
 }
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-<div class="container-fluid px-4 py-4">
+<div class="container-fluid px-4 py-4 no-print">
     <!-- Encabezado -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 p-3 rounded-4 bg-dark text-white shadow-sm">
         <div>
@@ -124,7 +125,7 @@
             </div>
         </div>
 
-        <div class="row g-4">
+        <div class="row g-4 mb-4">
             <div class="col-lg-7">
                 <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
                     <h6 class="fw-bold mb-3">Ingresos por Marca Vendida ($)</h6>
@@ -135,6 +136,58 @@
                 <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
                     <h6 class="fw-bold mb-3">Top 10 Modelos con Mayor Stock</h6>
                     <canvas id="graficaStockModelo" height="180"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fila 3: Ranking de Vendedores + Alertas de Stock Crítico -->
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold mb-0">Ranking de Vendedores y Comisiones (3%)</h6>
+                        <span class="badge bg-light text-dark border">Rendimiento Comercial</span>
+                    </div>
+                    <canvas id="graficaVendedoresComision" height="145"></canvas>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold mb-0">Alertas de Stock Crítico (≤ 5 uds)</h6>
+                        <span class="badge @(stockCritico.Count > 0 ? "bg-danger" : "bg-success") rounded-pill">
+                            @stockCritico.Count @(stockCritico.Count == 1 ? "equipo" : "equipos")
+                        </span>
+                    </div>
+
+                    @if (stockCritico.Count == 0)
+                    {
+                        <div class="text-center py-5 text-muted">
+                            <p class="fw-semibold mb-1">Inventario saludable</p>
+                            <small>Todos los modelos cuentan con más de 5 unidades disponibles.</small>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush" style="max-height: 270px; overflow-y: auto;">
+                            @foreach (var item in stockCritico)
+                            {
+                                <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <div class="fw-bold small">@item.Marca @item.Modelo</div>
+                                        <span class="badge @(item.Stock == 0 ? "bg-danger" : "bg-warning text-dark")">
+                                            @(item.Stock == 0 ? "Agotado (0 uds)" : $"Quedan {item.Stock} uds")
+                                        </span>
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold btn-reabastecer"
+                                            data-tel-id="@item.Id">
+                                        Reabastecer
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
                 </div>
             </div>
         </div>
@@ -197,7 +250,12 @@
         <div class="card border-0 shadow-sm rounded-4 p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Historial de Ventas</h5>
-                <input type="text" id="buscador-ventas" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar venta, cliente, equipo..." />
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="text" id="buscador-ventas" class="form-control form-control-sm w-auto" style="min-width:260px;" placeholder="Buscar venta, cliente, equipo..." />
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" onclick="exportarTablaCSV('tabla-ventas', 'Ventas_InnovaStore.csv')">
+                        Exportar CSV
+                    </button>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle" id="tabla-ventas">
@@ -268,12 +326,12 @@
     <!-- INTERMEDIO 2: COMPRAS A PROVEEDOR (CRUD + SUMA STOCK)     -->
     <!-- ========================================================= -->
     <div id="sec-compras" class="seccion-modulo @(tabActiva == "compras" ? "" : "d-none")">
-        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div id="card-form-compra" class="card border-0 shadow-sm rounded-4 p-4 mb-4">
             <h5 class="fw-bold mb-3">Registrar Compra a Proveedor (Formulario Intermedio 2 — Suma Stock)</h5>
             <form asp-action="RegistrarCompra" method="post" class="row g-3 form-validado" novalidate>
                 <div class="col-md-3">
                     <label class="form-label small fw-bold">Proveedor *</label>
-                    <select name="proveedorId" class="form-select" required>
+                    <select name="proveedorId" id="compra-proveedor-select" class="form-select" required>
                         <option value="">Seleccione proveedor...</option>
                         @foreach (var p in proveedores)
                         {
@@ -283,7 +341,7 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label small fw-bold">Equipo Recibido *</label>
-                    <select name="telefonoId" class="form-select" required>
+                    <select name="telefonoId" id="compra-telefono-select" class="form-select" required>
                         <option value="">Seleccione equipo...</option>
                         @foreach (var t in telefonos)
                         {
@@ -297,7 +355,7 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold">Cantidad *</label>
-                    <input type="number" name="cantidad" class="form-control" min="1" value="1" required />
+                    <input type="number" name="cantidad" class="form-control" min="1" value="5" required />
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold">Costo Unit. ($) *</label>
@@ -312,7 +370,12 @@
         <div class="card border-0 shadow-sm rounded-4 p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Historial de Compras e Ingresos de Inventario</h5>
-                <input type="text" id="buscador-compras" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar factura, proveedor o equipo..." />
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="text" id="buscador-compras" class="form-control form-control-sm w-auto" style="min-width:260px;" placeholder="Buscar factura, proveedor o equipo..." />
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" onclick="exportarTablaCSV('tabla-compras', 'Compras_InnovaStore.csv')">
+                        Exportar CSV
+                    </button>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle" id="tabla-compras">
@@ -435,7 +498,12 @@
         <div class="card border-0 shadow-sm rounded-4 p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Control de Garantías y Reparaciones</h5>
-                <input type="text" id="buscador-garantias" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar IMEI, cliente, estado..." />
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="text" id="buscador-garantias" class="form-control form-control-sm w-auto" style="min-width:260px;" placeholder="Buscar IMEI, cliente, estado..." />
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" onclick="exportarTablaCSV('tabla-garantias', 'Garantias_InnovaStore.csv')">
+                        Exportar CSV
+                    </button>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle" id="tabla-garantias">
@@ -468,6 +536,19 @@
                                     <span class="badge @(g.Estado == "Entregado" ? "bg-success" : (g.Estado == "Reparado" ? "bg-info text-dark" : "bg-warning text-dark"))">@g.Estado</span>
                                 </td>
                                 <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-dark btn-orden-taller"
+                                            data-id="@g.Id"
+                                            data-cliente="@(g.Cliente?.NombreCompleto ?? "Cliente Registrado")"
+                                            data-dui="@(g.Cliente?.DUI ?? "N/A")"
+                                            data-telcli="@(g.Cliente?.Telefono ?? "N/A")"
+                                            data-equipo="@($"{g.Telefono?.Marca} {g.Telefono?.Modelo}")"
+                                            data-imei="@g.NumeroSerieIMEI"
+                                            data-falla="@g.DescripcionFalla"
+                                            data-diag="@(string.IsNullOrWhiteSpace(g.DiagnosticoTecnico) ? "Pendiente de evaluación técnica" : g.DiagnosticoTecnico)"
+                                            data-tecnico="@(g.Empleado?.NombreCompleto ?? "Por asignar")"
+                                            data-estado="@g.Estado">
+                                        Orden Taller
+                                    </button>
                                     <button type="button" class="btn btn-sm btn-warning btn-editar-garantia"
                                             data-id="@g.Id"
                                             data-emp="@g.EmpleadoId"
@@ -534,7 +615,12 @@
         <div class="card border-0 shadow-sm rounded-4 p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h5 class="fw-bold mb-0">Catálogo en Inventario</h5>
-                <input type="text" id="buscador-inventario" class="form-control form-control-sm w-auto" style="min-width:280px;" placeholder="Buscar marca, modelo o capacidad..." />
+                <div class="d-flex flex-wrap gap-2">
+                    <input type="text" id="buscador-inventario" class="form-control form-control-sm w-auto" style="min-width:260px;" placeholder="Buscar marca, modelo o capacidad..." />
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold" onclick="exportarTablaCSV('tabla-inventario', 'Inventario_InnovaStore.csv')">
+                        Exportar CSV
+                    </button>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle" id="tabla-inventario">
@@ -895,7 +981,7 @@
 </div>
 
 <!-- ========================================================= -->
-<!-- MODALES DE EDICIÓN Y COMPROBANTE IMPRIMIBLE               -->
+<!-- MODALES DE EDICIÓN Y COMPROBANTES IMPRIMIBLES             -->
 <!-- ========================================================= -->
 <!-- Modal Editar Venta -->
 <div class="modal fade" id="modalEditarVenta" tabindex="-1">
@@ -1113,15 +1199,15 @@
     </div>
 </div>
 
-<!-- Modal Comprobante Imprimible con Desglose IVA -->
+<!-- Modal Comprobante de Venta Imprimible con Desglose IVA -->
 <div class="modal fade" id="modalTicket" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow rounded-4">
-            <div class="modal-header bg-dark text-white">
+            <div class="modal-header bg-dark text-white no-print">
                 <h5 class="modal-title fw-bold">Comprobante de Venta</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body p-4 printable-area">
                 <div class="text-center border-bottom pb-3 mb-3">
                     <span class="badge bg-primary mb-1">IS</span>
                     <h4 class="fw-bold mb-0">INNOVA STORE</h4>
@@ -1176,13 +1262,116 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer">
+            <div class="modal-footer no-print">
                 <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / Guardar PDF</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
 </div>
+
+<!-- Modal Orden de Taller Imprimible (Garantías) -->
+<div class="modal fade" id="modalOrdenTaller" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header bg-dark text-white no-print">
+                <h5 class="modal-title fw-bold">Orden de Taller y Garantía</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 printable-area">
+                <div class="text-center border-bottom pb-3 mb-3">
+                    <span class="badge bg-dark mb-1">SERVICIO TÉCNICO AUTORIZADO</span>
+                    <h4 class="fw-bold mb-0">INNOVA STORE</h4>
+                    <small class="text-muted">Comprobante de Recepción y Garantía</small>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <small class="text-muted d-block">Orden N.°</small>
+                        <span class="fw-bold fs-5" id="ot-ticket"></span>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">Estado Actual</small>
+                        <span class="badge bg-warning text-dark" id="ot-estado"></span>
+                    </div>
+                </div>
+
+                <div class="border rounded-3 p-3 bg-light mb-3 small">
+                    <div class="fw-bold text-uppercase text-muted mb-2" style="font-size: 0.7rem;">Datos del Cliente y Equipo</div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Cliente:</span>
+                        <span class="fw-semibold" id="ot-cliente"></span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">DUI / Teléfono:</span>
+                        <span id="ot-contacto"></span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Dispositivo:</span>
+                        <span class="fw-bold" id="ot-equipo"></span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">IMEI / N.° Serie:</span>
+                        <code id="ot-imei"></code>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Técnico Asignado:</span>
+                        <span class="fw-semibold" id="ot-tecnico"></span>
+                    </div>
+                </div>
+
+                <div class="border rounded-3 p-3 mb-4 small">
+                    <div class="mb-2">
+                        <span class="text-muted d-block">Falla Reportada:</span>
+                        <strong id="ot-falla"></strong>
+                    </div>
+                    <div>
+                        <span class="text-muted d-block">Diagnóstico Técnico:</span>
+                        <span id="ot-diag"></span>
+                    </div>
+                </div>
+
+                <div class="row text-center pt-3 mt-4 small text-muted">
+                    <div class="col-6">
+                        <div class="border-top pt-1 mx-2">Firma del Cliente</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="border-top pt-1 mx-2">Sello / Técnico Innova Store</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer no-print">
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Orden / PDF</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+
+        .modal.show .printable-area,
+        .modal.show .printable-area * {
+            visibility: visible;
+        }
+
+        .modal.show .printable-area {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 100%;
+            background: #ffffff;
+        }
+
+        .no-print {
+            display: none !important;
+        }
+    }
+</style>
 
 @section Scripts {
     <script>
@@ -1203,6 +1392,55 @@
                 btn.classList.add('btn-' + grupoActual);
             });
         });
+
+        // Botón Reabastecer desde Alertas de Stock Crítico
+        document.querySelectorAll('.btn-reabastecer').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const telId = btn.dataset.telId;
+                const tabCompras = document.querySelector('.nav-modulo[data-target="compras"]');
+                if (tabCompras) tabCompras.click();
+
+                const selectTel = document.getElementById('compra-telefono-select');
+                if (selectTel) {
+                    selectTel.value = telId;
+                }
+                const cardCompra = document.getElementById('card-form-compra');
+                if (cardCompra) {
+                    cardCompra.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                document.getElementById('compra-proveedor-select')?.focus();
+            });
+        });
+
+        // Exportar tablas a archivo CSV compatible con Excel (UTF-8 BOM)
+        function exportarTablaCSV(tablaId, nombreArchivo) {
+            const tabla = document.getElementById(tablaId);
+            if (!tabla) return;
+
+            const filas = Array.from(tabla.querySelectorAll('tr')).filter(tr => tr.style.display !== 'none');
+            const lineasCSV = filas.map(tr => {
+                const celdas = Array.from(tr.querySelectorAll('th, td'));
+                // Omitir última columna (Acciones) y columnas de solo imagen (Foto)
+                const celdasUtiles = celdas.slice(0, -1).filter((td, idx) => {
+                    const headerText = tabla.querySelectorAll('th')[idx]?.textContent.trim().toLowerCase();
+                    return headerText !== 'foto';
+                });
+
+                return celdasUtiles.map(celda => {
+                    const textoLimpio = celda.innerText.replace(/\s+/g, ' ').trim().replace(/"/g, '""');
+                    return `"${textoLimpio}"`;
+                }).join(',');
+            });
+
+            const contenido = '\uFEFF' + lineasCSV.join('\r\n');
+            const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+            const enlace = document.createElement('a');
+            enlace.href = URL.createObjectURL(blob);
+            enlace.download = nombreArchivo;
+            document.body.appendChild(enlace);
+            enlace.click();
+            document.body.removeChild(enlace);
+        }
 
         // Buscador interactivo reutilizable para las 8 tablas
         function activarBuscador(inputId, tablaId) {
@@ -1370,7 +1608,7 @@
             });
         });
 
-        // Recibo con cálculo de IVA (13%)
+        // Recibo de Venta con cálculo de IVA (13%)
         document.querySelectorAll('.btn-recibo').forEach(btn => {
             btn.addEventListener('click', () => {
                 const total = parseFloat(btn.dataset.total);
@@ -1393,12 +1631,28 @@
             });
         });
 
+        // Orden de Taller Imprimible (Garantías)
+        document.querySelectorAll('.btn-orden-taller').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById('ot-ticket').textContent = `#G-${btn.dataset.id.padStart(4, '0')}`;
+                document.getElementById('ot-estado').textContent = btn.dataset.estado;
+                document.getElementById('ot-cliente').textContent = btn.dataset.cliente;
+                document.getElementById('ot-contacto').textContent = `${btn.dataset.dui} • ${btn.dataset.telcli}`;
+                document.getElementById('ot-equipo').textContent = btn.dataset.equipo;
+                document.getElementById('ot-imei').textContent = btn.dataset.imei;
+                document.getElementById('ot-tecnico').textContent = btn.dataset.tecnico;
+                document.getElementById('ot-falla').textContent = btn.dataset.falla;
+                document.getElementById('ot-diag').textContent = btn.dataset.diag;
+                new bootstrap.Modal(document.getElementById('modalOrdenTaller')).show();
+            });
+        });
+
         // Gráficas del Dashboard (Chart.js)
         const ventasPorMarca = {};
         @foreach (var v in ventasActivas)
         {
                 var m = v.Telefono?.Marca ?? "Otros";
-                <text>ventasPorMarca['@m'] = (ventasPorMarca['@m'] || 0) + @v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);</text>
+                <text>ventasPorMarca[@Html.Raw(System.Text.Json.JsonSerializer.Serialize(m))] = (ventasPorMarca[@Html.Raw(System.Text.Json.JsonSerializer.Serialize(m))] || 0) + @v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);</text>
         }
 
         new Chart(document.getElementById('graficaVentasMarca'), {
@@ -1417,6 +1671,55 @@
             data: {
                 labels: topModelos,
                 datasets: [{ data: topStocks, backgroundColor: ['#0f172a', '#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#f97316', '#8b5cf6', '#64748b'] }]
+            }
+        });
+
+        // Tercera Gráfica: Ranking de Vendedores y Comisiones (3%)
+        const ventasVendedores = {};
+        @foreach (var e in empleados)
+        {
+                <text>ventasVendedores[@Html.Raw(System.Text.Json.JsonSerializer.Serialize(e.NombreCompleto))] = 0;</text>
+        }
+        @foreach (var v in ventasActivas)
+        {
+                var empNombre = v.Empleado?.NombreCompleto ?? "Sin asignar";
+                <text>
+                {
+                    const nom = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(empNombre));
+                    ventasVendedores[nom] = (ventasVendedores[nom] || 0) + @v.Total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                </text>
+        }
+
+        const rankingOrdenado = Object.entries(ventasVendedores).sort((a, b) => b[1] - a[1]);
+        const nombresVendedores = rankingOrdenado.map(item => item[0]);
+        const montosVentas = rankingOrdenado.map(item => Number(item[1].toFixed(2)));
+        const montosComisiones = rankingOrdenado.map(item => Number((item[1] * 0.03).toFixed(2)));
+
+        new Chart(document.getElementById('graficaVendedoresComision'), {
+            type: 'bar',
+            data: {
+                labels: nombresVendedores,
+                datasets: [
+                    {
+                        label: 'Ventas Totales ($)',
+                        data: montosVentas,
+                        backgroundColor: '#0f172a',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Comisión 3% ($)',
+                        data: montosComisiones,
+                        backgroundColor: '#10b981',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'top' }
+                }
             }
         });
     </script>
