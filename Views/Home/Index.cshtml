@@ -8,6 +8,34 @@
 }
 
 <div class="container py-4">
+    <!-- Notificaciones de Compra Pública -->
+    @if (TempData["CompraExitosa"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 p-3 d-flex align-items-center justify-content-between" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fs-4">✅</span>
+                <div>
+                    <strong class="d-block">Pedido Procesado con Éxito</strong>
+                    <span>@TempData["CompraExitosa"]</span>
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+    }
+    @if (TempData["CompraError"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 p-3 d-flex align-items-center justify-content-between" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fs-4">⚠️</span>
+                <div>
+                    <strong class="d-block">No se pudo completar la compra</strong>
+                    <span>@TempData["CompraError"]</span>
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+    }
+
     <!-- Hero Banner Flagship -->
     <section class="hero-flagship mb-4 p-4 p-md-5">
         <div class="row align-items-center g-4">
@@ -309,7 +337,7 @@
     </div>
 </div>
 
-<!-- MODAL FICHA TÉCNICA + SIMULADOR DE CUOTAS -->
+<!-- MODAL FICHA TÉCNICA + SIMULADOR + COMPRA DIRECTA -->
 <div id="modalPersonalizado" class="custom-modal-overlay" style="display: none;">
     <div class="custom-modal-dialog" style="max-width: 860px;">
         <div class="modal-glass-card overflow-hidden">
@@ -321,88 +349,162 @@
                 <button type="button" class="btn-close btn-close-white" onclick="cerrarModal()"></button>
             </div>
 
-            <div class="p-4 p-md-5 bg-white">
-                <div class="row g-4 align-items-center">
-                    <div class="col-md-5">
-                        <div id="modal-img-stage" class="modal-img-box mb-3">
-                            <img id="det-imagen" src="" alt="Teléfono" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
-                        </div>
+            <!-- VISTA 1: FICHA TÉCNICA Y SIMULADOR -->
+            <div id="vista-ficha-modal">
+                <div class="p-4 p-md-5 bg-white">
+                    <div class="row g-4 align-items-center">
+                        <div class="col-md-5">
+                            <div id="modal-img-stage" class="modal-img-box mb-3">
+                                <img id="det-imagen" src="" alt="Teléfono" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
+                            </div>
 
-                        <div class="p-3 rounded-4 bg-light border border-light-subtle">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <label class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.7rem; letter-spacing: 0.5px;">Acabados Disponibles</label>
-                                <small id="color-seleccionado-label" class="fw-bold text-primary" style="font-size: 0.72rem;"></small>
-                            </div>
-                            <div class="d-flex flex-wrap gap-2" id="contenedor-colores"></div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-7">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <span id="det-marca" class="brand-tag"></span>
-                            <span id="det-estado"></span>
-                        </div>
-                        <h2 id="det-modelo" class="fw-bold mb-3" style="letter-spacing: -0.02em;"></h2>
-
-                        <div class="specs-grid rounded-4 border bg-light p-3 mb-3">
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted small">Código de Referencia</span>
-                                <span id="det-id" class="fw-bold small text-dark"></span>
-                            </div>
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted small">Capacidad Interna</span>
-                                <span id="det-almacenamiento" class="fw-bold small text-dark"></span>
-                            </div>
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted small">Disponibilidad</span>
-                                <span id="det-stock" class="fw-bold small text-dark"></span>
-                            </div>
-                            <div class="d-flex justify-content-between pt-1">
-                                <span class="text-muted small">Garantía</span>
-                                <span class="fw-bold small text-dark">12 meses oficial de fábrica</span>
-                            </div>
-                        </div>
-
-                        <!-- Simulador Interactivo de Prima y Cuotas -->
-                        <div class="price-box p-3 rounded-4">
-                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-primary-subtle">
-                                <div>
-                                    <small class="text-muted d-block">Precio de contado</small>
-                                    <span id="det-precio" class="fs-3 fw-bold text-dark"></span>
+                            <div class="p-3 rounded-4 bg-light border border-light-subtle">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="small fw-bold text-muted text-uppercase mb-0" style="font-size: 0.7rem; letter-spacing: 0.5px;">Acabados Disponibles</label>
+                                    <small id="color-seleccionado-label" class="fw-bold text-primary" style="font-size: 0.72rem;"></small>
                                 </div>
-                                <div class="text-end">
-                                    <small class="text-muted d-block">Cuota estimada</small>
-                                    <span id="det-cuotas" class="fs-5 fw-bold text-primary"></span>
+                                <div class="d-flex flex-wrap gap-2" id="contenedor-colores"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-7">
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span id="det-marca" class="brand-tag"></span>
+                                <span id="det-estado"></span>
+                            </div>
+                            <h2 id="det-modelo" class="fw-bold mb-3" style="letter-spacing: -0.02em;"></h2>
+
+                            <div class="specs-grid rounded-4 border bg-light p-3 mb-3">
+                                <div class="d-flex justify-content-between py-1 border-bottom">
+                                    <span class="text-muted small">Código de Referencia</span>
+                                    <span id="det-id" class="fw-bold small text-dark"></span>
+                                </div>
+                                <div class="d-flex justify-content-between py-1 border-bottom">
+                                    <span class="text-muted small">Capacidad Interna</span>
+                                    <span id="det-almacenamiento" class="fw-bold small text-dark"></span>
+                                </div>
+                                <div class="d-flex justify-content-between py-1 border-bottom">
+                                    <span class="text-muted small">Disponibilidad</span>
+                                    <span id="det-stock" class="fw-bold small text-dark"></span>
+                                </div>
+                                <div class="d-flex justify-content-between pt-1">
+                                    <span class="text-muted small">Garantía</span>
+                                    <span class="fw-bold small text-dark">12 meses oficial de fábrica</span>
                                 </div>
                             </div>
 
-                            <div class="row g-2 align-items-center small pt-1">
-                                <div class="col-7">
-                                    <label for="sim-prima" class="form-label mb-1 fw-semibold text-muted d-flex justify-content-between">
-                                        <span>Prima inicial:</span>
-                                        <strong id="sim-prima-val" class="text-dark">$0.00</strong>
-                                    </label>
-                                    <input type="range" class="form-range" id="sim-prima" min="0" max="500" step="10" value="0">
+                            <!-- Simulador Interactivo de Prima y Cuotas -->
+                            <div class="price-box p-3 rounded-4">
+                                <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-primary-subtle">
+                                    <div>
+                                        <small class="text-muted d-block">Precio de contado</small>
+                                        <span id="det-precio" class="fs-3 fw-bold text-dark"></span>
+                                    </div>
+                                    <div class="text-end">
+                                        <small class="text-muted d-block">Cuota estimada</small>
+                                        <span id="det-cuotas" class="fs-5 fw-bold text-primary"></span>
+                                    </div>
                                 </div>
-                                <div class="col-5">
-                                    <label for="sim-plazo" class="form-label mb-1 fw-semibold text-muted">Plazo:</label>
-                                    <select id="sim-plazo" class="form-select form-select-sm rounded-pill fw-semibold">
-                                        <option value="6">6 meses</option>
-                                        <option value="12" selected>12 meses</option>
-                                        <option value="18">18 meses</option>
-                                        <option value="24">24 meses</option>
-                                    </select>
+
+                                <div class="row g-2 align-items-center small pt-1">
+                                    <div class="col-7">
+                                        <label for="sim-prima" class="form-label mb-1 fw-semibold text-muted d-flex justify-content-between">
+                                            <span>Prima inicial:</span>
+                                            <strong id="sim-prima-val" class="text-dark">$0.00</strong>
+                                        </label>
+                                        <input type="range" class="form-range" id="sim-prima" min="0" max="500" step="10" value="0">
+                                    </div>
+                                    <div class="col-5">
+                                        <label for="sim-plazo" class="form-label mb-1 fw-semibold text-muted">Plazo:</label>
+                                        <select id="sim-plazo" class="form-select form-select-sm rounded-pill fw-semibold">
+                                            <option value="6">6 meses</option>
+                                            <option value="12" selected>12 meses</option>
+                                            <option value="18">18 meses</option>
+                                            <option value="24">24 meses</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <small class="text-muted">Disponible en tienda física • Factura y garantía incluida</small>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-dark rounded-pill px-4 fw-semibold" onclick="cerrarModal()">Cerrar</button>
+                        <button type="button" id="btn-iniciar-compra" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
+                            🛒 Comprar Ahora
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <small class="text-muted">Disponible en tienda física • Factura y garantía incluida</small>
-                <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" onclick="cerrarModal()">Cerrar</button>
-            </div>
+            <!-- VISTA 2: FORMULARIO DE COMPRA DIRECTA -->
+            <form id="form-compra-directa" asp-action="ComprarWeb" method="post" class="d-none">
+                <input type="hidden" name="telefonoId" id="comp-telefono-id" />
+                <input type="hidden" name="acabado" id="comp-acabado-input" />
+                <input type="hidden" name="planPago" id="comp-plan-input" />
+
+                <div class="p-4 p-md-5 bg-white">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <button type="button" id="btn-volver-ficha" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                            ← Volver a ficha
+                        </button>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-bold">
+                            Finalizar Compra Directa
+                        </span>
+                    </div>
+
+                    <div class="p-3 rounded-4 bg-light border mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <small class="text-muted d-block">Equipo seleccionado</small>
+                            <strong id="comp-resumen-equipo" class="fs-5 text-dark"></strong>
+                            <small id="comp-resumen-detalle" class="d-block text-primary fw-semibold"></small>
+                        </div>
+                        <div class="text-end">
+                            <small class="text-muted d-block">Total a pagar</small>
+                            <span id="comp-total-pagar" class="fs-4 fw-bold text-success"></span>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Nombre Completo del Cliente *</label>
+                            <input type="text" name="nombreCompleto" class="form-control rounded-3" placeholder="Ej. Carlos Ernesto Martínez" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Cantidad *</label>
+                            <input type="number" name="cantidad" id="comp-cantidad" class="form-control rounded-3 fw-bold" min="1" value="1" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">DUI (para garantía y factura) *</label>
+                            <input type="text" name="dui" class="form-control rounded-3" placeholder="00000000-0" pattern="\d{8}-\d" title="Formato: 8 dígitos, guion y 1 dígito (ej. 05487912-3)" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Teléfono de Contacto *</label>
+                            <input type="text" name="telefono" class="form-control rounded-3" placeholder="7845-1230" minlength="8" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Modalidad de Pago</label>
+                            <select id="comp-modalidad-select" class="form-select rounded-3">
+                                <option value="Contado">Pago de Contado (Entrega Inmediata)</option>
+                                <option value="Cuotas">Financiamiento en Cuotas (Según simulador)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <small class="text-muted">🔒 Transacción segura • Stock reservado al confirmar</small>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-dark rounded-pill px-4" onclick="cerrarModal()">Cancelar</button>
+                        <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                            ✅ Confirmar Compra
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -635,7 +737,6 @@
             box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.16);
         }
 
-    /* Escenario uniforme de tamaño mayor y constante */
     .product-img-stage {
         background: #f5f5f7;
         height: 275px;
@@ -1042,7 +1143,7 @@
             inputBuscador.focus();
         });
 
-        /* --- Ficha Técnica Técnica Móvil (por Marca/Modelo/Precio) --- */
+        /* --- Especificaciones Técnicas Móviles --- */
         function obtenerSpecsMovil(eq) {
             const marca = eq.marca.toLowerCase();
             const mod = eq.modelo.toLowerCase();
@@ -1099,7 +1200,7 @@
             return { so, gama, pantalla, camara, bateria, red };
         }
 
-        /* --- Comparador Cara a Cara con Veredicto Inteligente --- */
+        /* --- Comparador Cara a Cara --- */
         let equiposComparar = [];
         const dockComparador = document.getElementById('barra-comparador');
         const compCount = document.getElementById('comp-count');
@@ -1250,8 +1351,8 @@
                             </ul>
                             <button type="button"
                                     data-open-id="${eq.id}"
-                                    class="btn btn-ver-desde-comp ${eq.stock > 0 ? 'btn-dark' : 'btn-outline-secondary'} w-100 rounded-pill fw-bold">
-                                ${eq.stock > 0 ? 'Simular Cuotas y Ficha' : 'Sin Existencias'}
+                                    class="btn btn-ver-desde-comp ${eq.stock > 0 ? 'btn-primary' : 'btn-outline-secondary'} w-100 rounded-pill fw-bold">
+                                ${eq.stock > 0 ? '🛒 Comprar este Modelo' : 'Sin Existencias'}
                             </button>
                         </div>
                     </div>
@@ -1289,7 +1390,7 @@
             if (e.target === modalComparador) cerrarModalComparador();
         });
 
-        /* --- Asistente Interactivo: Encuentra tu Teléfono Ideal --- */
+        /* --- Asistente Interactivo --- */
         const modalAsistente = document.getElementById('modalAsistente');
 
         document.getElementById('btn-abrir-asistente').addEventListener('click', () => {
@@ -1369,8 +1470,8 @@
                                 <h6 class="fw-bold mb-1">${item.modelo}</h6>
                                 <small class="text-muted mb-2">${item.almacenamiento}</small>
                                 <div class="fw-bold text-primary fs-5 mb-3 mt-auto">$${item.precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                                <button type="button" data-rec-id="${item.id}" class="btn btn-sm btn-dark rounded-pill w-100 fw-semibold btn-abrir-rec">
-                                    Ver Ficha y Cuotas
+                                <button type="button" data-rec-id="${item.id}" class="btn btn-sm btn-primary rounded-pill w-100 fw-bold btn-abrir-rec">
+                                    🛒 Ver y Comprar
                                 </button>
                             </div>
                         </div>
@@ -1387,30 +1488,74 @@
             document.querySelector(`.btn-abrir-modal[data-id="${id}"]`)?.click();
         });
 
-        /* --- Modal Ficha Técnica + Simulador de Prima y Cuotas --- */
+        /* --- Modal Ficha Técnica + Simulador + Compra Directa --- */
         const modalEl = document.getElementById('modalPersonalizado');
+        const vistaFichaModal = document.getElementById('vista-ficha-modal');
+        const formCompraDirecta = document.getElementById('form-compra-directa');
+        const btnIniciarCompra = document.getElementById('btn-iniciar-compra');
+        const btnVolverFicha = document.getElementById('btn-volver-ficha');
         const modalImgStage = document.getElementById('modal-img-stage');
         const simPrima = document.getElementById('sim-prima');
         const simPrimaVal = document.getElementById('sim-prima-val');
         const simPlazo = document.getElementById('sim-plazo');
-        let precioModalActual = 0;
+        const compCantidad = document.getElementById('comp-cantidad');
+        const compModalidadSelect = document.getElementById('comp-modalidad-select');
+
+        let equipoModalActual = { id: '', marca: '', modelo: '', almacenamiento: '', precio: 0, stock: 0, acabado: 'Estándar' };
 
         function recalcularCuotasModal() {
             const prima = parseFloat(simPrima.value) || 0;
             const meses = parseInt(simPlazo.value) || 12;
-            const saldo = Math.max(0, precioModalActual - prima);
+            const saldo = Math.max(0, equipoModalActual.precio - prima);
             const cuota = saldo / meses;
 
             simPrimaVal.textContent = `$${prima.toFixed(2)}`;
             document.getElementById('det-cuotas').textContent = `$${cuota.toFixed(2)} / mes`;
         }
 
+        function actualizarResumenCheckout() {
+            const cant = Math.max(1, Math.min(equipoModalActual.stock, parseInt(compCantidad.value) || 1));
+            compCantidad.value = cant;
+            const total = equipoModalActual.precio * cant;
+            const modalidad = compModalidadSelect.value;
+            const planTexto = modalidad === 'Contado'
+                ? 'Pago de Contado'
+                : `${simPlazo.value} cuotas (Prima $${(parseFloat(simPrima.value) || 0).toFixed(2)})`;
+
+            document.getElementById('comp-acabado-input').value = equipoModalActual.acabado;
+            document.getElementById('comp-plan-input').value = planTexto;
+            document.getElementById('comp-resumen-detalle').textContent = `Acabado: ${equipoModalActual.acabado} • ${planTexto}`;
+            document.getElementById('comp-total-pagar').textContent = `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
         simPrima.addEventListener('input', recalcularCuotasModal);
         simPlazo.addEventListener('change', recalcularCuotasModal);
+        compCantidad.addEventListener('input', actualizarResumenCheckout);
+        compModalidadSelect.addEventListener('change', actualizarResumenCheckout);
+
+        btnIniciarCompra.addEventListener('click', () => {
+            if (equipoModalActual.stock <= 0) return;
+            document.getElementById('comp-telefono-id').value = equipoModalActual.id;
+            document.getElementById('comp-resumen-equipo').textContent = `${equipoModalActual.marca} ${equipoModalActual.modelo} (${equipoModalActual.almacenamiento})`;
+            compCantidad.max = equipoModalActual.stock;
+            compCantidad.value = 1;
+            compModalidadSelect.value = (parseFloat(simPrima.value) > 0 || simPlazo.value !== '12') ? 'Cuotas' : 'Contado';
+            actualizarResumenCheckout();
+
+            vistaFichaModal.classList.add('d-none');
+            formCompraDirecta.classList.remove('d-none');
+        });
+
+        btnVolverFicha.addEventListener('click', () => {
+            formCompraDirecta.classList.add('d-none');
+            vistaFichaModal.classList.remove('d-none');
+        });
 
         function cerrarModal() {
             modalEl.style.display = 'none';
             document.body.style.overflow = '';
+            formCompraDirecta.classList.add('d-none');
+            vistaFichaModal.classList.remove('d-none');
         }
 
         modalEl.addEventListener('click', (e) => {
@@ -1443,7 +1588,7 @@
             } else if (marca.toLowerCase().includes('samsung')) {
                 acabados = [
                     { nombre: 'Gris Titanio', clase: 'bg-dark text-white', aura: 'rgba(30, 41, 59, 0.18)' },
-                    { nombre: 'Violeta Cósmico', clase: 'bg-indigo text-white', aura: 'rgba(99, 102, 241, 0.22)', style: 'background:#4f46e5;' },
+                    { nombre: 'Violeta Cósmico', clase: 'text-white', aura: 'rgba(99, 102, 241, 0.22)', style: 'background:#4f46e5;' },
                     { nombre: 'Verde Esmeralda', clase: 'bg-success text-white', aura: 'rgba(16, 185, 129, 0.20)' }
                 ];
             }
@@ -1458,6 +1603,7 @@
                 </button>
             `).join('');
 
+            equipoModalActual.acabado = acabados[0].nombre;
             labelColor.textContent = acabados[0].nombre;
             modalImgStage.style.background = `radial-gradient(circle, ${acabados[0].aura} 0%, #f5f5f7 72%)`;
 
@@ -1465,6 +1611,7 @@
                 pill.addEventListener('click', () => {
                     contenedorColores.querySelectorAll('.swatch-pill').forEach(p => p.classList.remove('active-swatch'));
                     pill.classList.add('active-swatch');
+                    equipoModalActual.acabado = pill.dataset.nombre;
                     labelColor.textContent = pill.dataset.nombre;
                     modalImgStage.style.background = `radial-gradient(circle, ${pill.dataset.aura} 0%, #f5f5f7 72%)`;
                 });
@@ -1473,36 +1620,46 @@
 
         document.querySelectorAll('.btn-abrir-modal').forEach(btn => {
             btn.addEventListener('click', () => {
-                const id = btn.dataset.id;
-                const marca = btn.dataset.marca;
-                const modelo = btn.dataset.modelo;
-                const almacenamiento = btn.dataset.almacenamiento;
-                precioModalActual = parseFloat(btn.dataset.precio);
-                const stock = parseInt(btn.dataset.stock);
-                const imagen = btn.dataset.imagen;
+                equipoModalActual = {
+                    id: btn.dataset.id,
+                    marca: btn.dataset.marca,
+                    modelo: btn.dataset.modelo,
+                    almacenamiento: btn.dataset.almacenamiento,
+                    precio: parseFloat(btn.dataset.precio),
+                    stock: parseInt(btn.dataset.stock),
+                    acabado: 'Estándar'
+                };
 
-                document.getElementById('det-id').textContent = `#TEL-${id.padStart(3, '0')}`;
-                document.getElementById('det-marca').textContent = marca;
-                document.getElementById('det-modelo').textContent = modelo;
-                document.getElementById('det-almacenamiento').textContent = almacenamiento;
-                document.getElementById('det-stock').textContent = `${stock} unidades disponibles`;
-                document.getElementById('det-imagen').src = imagen;
-                document.getElementById('det-precio').textContent = `$${precioModalActual.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                formCompraDirecta.classList.add('d-none');
+                vistaFichaModal.classList.remove('d-none');
 
-                // Configurar simulador de prima (hasta 50% del precio del equipo)
-                const maxPrima = Math.floor((precioModalActual * 0.5) / 10) * 10;
+                document.getElementById('det-id').textContent = `#TEL-${equipoModalActual.id.padStart(3, '0')}`;
+                document.getElementById('det-marca').textContent = equipoModalActual.marca;
+                document.getElementById('det-modelo').textContent = equipoModalActual.modelo;
+                document.getElementById('det-almacenamiento').textContent = equipoModalActual.almacenamiento;
+                document.getElementById('det-stock').textContent = `${equipoModalActual.stock} unidades disponibles`;
+                document.getElementById('det-imagen').src = btn.dataset.imagen;
+                document.getElementById('det-precio').textContent = `$${equipoModalActual.precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+                const maxPrima = Math.floor((equipoModalActual.precio * 0.5) / 10) * 10;
                 simPrima.max = maxPrima;
                 simPrima.value = 0;
                 simPlazo.value = '12';
                 recalcularCuotasModal();
 
-                aplicarAcabadosInteractivos(marca);
+                aplicarAcabadosInteractivos(equipoModalActual.marca);
 
                 const estadoEl = document.getElementById('det-estado');
-                if (stock > 0) {
+                if (equipoModalActual.stock > 0) {
                     estadoEl.innerHTML = '<span class="stock-pill stock-ok">Entrega inmediata</span>';
+                    btnIniciarCompra.disabled = false;
+                    btnIniciarCompra.className = 'btn btn-primary rounded-pill px-4 fw-bold shadow-sm';
+                    btnIniciarCompra.textContent = '🛒 Comprar Ahora';
                 } else {
                     estadoEl.innerHTML = '<span class="stock-pill stock-out">Sin existencias</span>';
+                    btnIniciarCompra.disabled = true;
+                    btnIniciarCompra.className = 'btn btn-secondary rounded-pill px-4 fw-bold';
+                    btnIniciarCompra.textContent = 'Agotado';
                 }
 
                 modalEl.style.display = 'flex';

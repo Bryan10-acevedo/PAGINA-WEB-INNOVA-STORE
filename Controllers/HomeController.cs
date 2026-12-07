@@ -26,6 +26,96 @@ namespace Pagina_web.Controllers
             return View(telefonos);
         }
 
+        // COMPRA PÚBLICA DESDE EL CATÁLOGO
+        [HttpPost]
+        public async Task<IActionResult> ComprarWeb(int telefonoId, int cantidad, string nombreCompleto, string dui, string telefono, string? acabado, string? planPago)
+        {
+            var tel = await _context.Telefonos.FindAsync(telefonoId);
+            if (tel == null || !tel.Activo || tel.Stock <= 0)
+            {
+                TempData["CompraError"] = "El equipo seleccionado ya no cuenta con existencias disponibles.";
+                return RedirectToAction("Index");
+            }
+
+            if (cantidad <= 0 || cantidad > tel.Stock)
+            {
+                TempData["CompraError"] = $"Cantidad inválida. Solo quedan {tel.Stock} unidades disponibles de {tel.Modelo}.";
+                return RedirectToAction("Index");
+            }
+
+            if (string.IsNullOrWhiteSpace(nombreCompleto) || string.IsNullOrWhiteSpace(dui) || !Regex.IsMatch(dui.Trim(), @"^\d{8}-\d$"))
+            {
+                TempData["CompraError"] = "Ingrese su nombre completo y un DUI válido (formato 00000000-0) para emitir su factura.";
+                return RedirectToAction("Index");
+            }
+
+            if (string.IsNullOrWhiteSpace(telefono) || telefono.Trim().Length < 8)
+            {
+                TempData["CompraError"] = "Ingrese un número de teléfono de contacto válido.";
+                return RedirectToAction("Index");
+            }
+
+            var cliente = await _context.Clientes.FirstOrDefaultAsync(c => c.DUI == dui.Trim());
+            if (cliente == null)
+            {
+                cliente = new Cliente
+                {
+                    NombreCompleto = nombreCompleto.Trim(),
+                    DUI = dui.Trim(),
+                    Telefono = telefono.Trim(),
+                    Activo = true
+                };
+                _context.Clientes.Add(cliente);
+                await _context.SaveChangesAsync();
+            }
+            else
+            {
+                cliente.Activo = true;
+                cliente.NombreCompleto = nombreCompleto.Trim();
+                cliente.Telefono = telefono.Trim();
+            }
+
+            var emp = await _context.Empleados.Where(e => e.Activo).OrderBy(e => e.Id).FirstOrDefaultAsync();
+            if (emp == null)
+            {
+                emp = new Empleado
+                {
+                    NombreCompleto = "Tienda Online Innova",
+                    Cargo = "Canal Digital",
+                    SalarioBase = 400m,
+                    Bonos = 0m,
+                    Deducciones = 0m,
+                    Activo = true
+                };
+                _context.Empleados.Add(emp);
+                await _context.SaveChangesAsync();
+            }
+
+            var venta = new Venta
+            {
+                TelefonoId = tel.Id,
+                EmpleadoId = emp.Id,
+                ClienteId = cliente.Id,
+                Cantidad = cantidad,
+                PrecioUnitario = tel.Precio,
+                Total = tel.Precio * cantidad,
+                FechaVenta = DateTime.Now,
+                Anulada = false
+            };
+
+            tel.Stock -= cantidad;
+            emp.Bonos += Math.Round(venta.Total * 0.03m, 2);
+
+            _context.Ventas.Add(venta);
+            await _context.SaveChangesAsync();
+
+            var detalleAcabado = string.IsNullOrWhiteSpace(acabado) ? "Estándar" : acabado.Trim();
+            var detallePlan = string.IsNullOrWhiteSpace(planPago) ? "Contado" : planPago.Trim();
+            TempData["CompraExitosa"] = $"¡Compra #{venta.Id} confirmada a nombre de {cliente.NombreCompleto}! Adquiriste {cantidad}x {tel.Marca} {tel.Modelo} ({detalleAcabado} • {detallePlan}) por ${venta.Total:N2}.";
+
+            return RedirectToAction("Index");
+        }
+
         // AUTENTICACIÓN
         [HttpGet]
         public IActionResult Login() => View();
