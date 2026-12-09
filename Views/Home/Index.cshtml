@@ -1,30 +1,72 @@
 ﻿@model IEnumerable<Pagina_web.Models.Telefono>
 @{
-    ViewData["Title"] = "Catálogo";
+    ViewData["Title"] = "Catálogo de Tienda";
     var totalModelos = Model.Count();
     var totalMarcas = Model.Select(t => t.Marca).Distinct().Count();
     var disponiblesInmediatos = Model.Count(t => t.Stock > 0);
     int indiceOrden = 0;
+
+    var empleados = ViewBag.Empleados as IEnumerable<Pagina_web.Models.Empleado> ?? Enumerable.Empty<Pagina_web.Models.Empleado>();
+    var clientes = ViewBag.Clientes as IEnumerable<Pagina_web.Models.Cliente> ?? Enumerable.Empty<Pagina_web.Models.Cliente>();
+    bool adminLogueado = ViewBag.AdminLogueado != null && (bool)ViewBag.AdminLogueado;
+    bool limpiarCarrito = TempData["LimpiarCarrito"]?.ToString() == "true";
+    var reciboJson = TempData["ReciboJson"]?.ToString();
 }
 
 <div class="container py-4">
-    <!-- Hero Banner Flagship -->
+    <!-- Alertas de Registro de Venta -->
+    @if (TempData["VentaExitosa"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 p-3 d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fs-4">✅</span>
+                <div>
+                    <strong class="d-block">Compra Facturada en un Solo Recibo</strong>
+                    <span>@TempData["VentaExitosa"]</span>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" onclick="abrirModalRecibo()">
+                    📄 Ver Recibo
+                </button>
+                <button type="button" class="btn-close position-static" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+            </div>
+        </div>
+    }
+    @if (TempData["VentaError"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm border-0 mb-4 p-3 d-flex align-items-center justify-content-between" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fs-4">⚠️</span>
+                <div>
+                    <strong class="d-block">No se pudo registrar la venta</strong>
+                    <span>@TempData["VentaError"]</span>
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+    }
+
+    <!-- Hero Banner de Consulta para Personal de Tienda -->
     <section class="hero-flagship mb-4 p-4 p-md-5">
         <div class="row align-items-center g-4">
             <div class="col-lg-7">
                 <span class="hero-kicker d-inline-flex align-items-center gap-2 mb-3">
-                    <span class="pulse-dot"></span> TIENDA OFICIAL • COLECCIÓN 2026
+                    <span class="pulse-dot"></span> CONSULTA EN PISO • PERSONAL DE TIENDA
                 </span>
-                <h1 class="hero-title mb-3">Tecnología Flagship al Alcance de tu Mano</h1>
+                <h1 class="hero-title mb-3">Catálogo de Asesoría e Inventario en Sucursal</h1>
                 <p class="hero-subtitle mb-4">
-                    Explora nuestra vitrina digital con garantía oficial de 12 meses, respaldo técnico certificado y planes de financiamiento flexibles hasta en 24 cuotas.
+                    Herramienta interna para asesores de venta: verifica existencias en tiempo real, compara especificaciones técnicas, agrega varios equipos al carrito y emite un solo recibo por compra.
                 </p>
                 <div class="d-flex flex-wrap gap-2">
                     <a href="#controls-catalogo" class="btn btn-hero-primary rounded-pill px-4 py-2 fw-bold">
-                        Explorar Catálogo
+                        Consultar Inventario
                     </a>
                     <button type="button" id="btn-abrir-asistente" class="btn btn-hero-glow rounded-pill px-4 py-2 fw-bold">
-                        ✨ Encontrar mi Teléfono Ideal
+                        ✨ Asistente para Cliente
+                    </button>
+                    <button type="button" id="btn-abrir-carrito-hero" class="btn btn-hero-cart rounded-pill px-4 py-2 fw-bold">
+                        🛒 Carrito (<span id="hero-cart-count">0</span>)
                     </button>
                 </div>
             </div>
@@ -51,9 +93,9 @@
                     </div>
                     <div class="col-12">
                         <div class="hero-benefit-strip px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <span>🛡️ Garantía 12 meses</span>
-                            <span>🧮 Simulador de cuotas</span>
-                            <span>⚖️ Comparador Pro</span>
+                            <span>📦 Stock en vivo</span>
+                            <span>🧾 Recibo único</span>
+                            <span>🔒 Personal autorizado</span>
                         </div>
                     </div>
                 </div>
@@ -66,7 +108,7 @@
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="filtros-marca">
             <button type="button" class="btn filter-pill active" data-marca="Todas">Todas (@totalModelos)</button>
             <button type="button" class="btn filter-pill filter-fav-pill" data-marca="__FAVORITOS__">
-                ♥ Favoritos (<span id="fav-count">0</span>)
+                ♥ Seleccionados (<span id="fav-count">0</span>)
             </button>
             @foreach (var marca in Model.Select(t => t.Marca).Distinct().OrderBy(m => m))
             {
@@ -142,7 +184,7 @@
                             <button type="button"
                                     class="btn-fav-float"
                                     data-id="@tel.Id"
-                                    title="Guardar en favoritos">
+                                    title="Marcar opción para cliente">
                                 ♡
                             </button>
                         </div>
@@ -189,23 +231,38 @@
                         <h5 class="product-model">@tel.Modelo</h5>
                         <p class="product-specs mb-4">Almacenamiento: <strong>@tel.Almacenamiento</strong></p>
 
-                        <div class="mt-auto pt-3 border-top border-light-subtle d-flex justify-content-between align-items-center">
+                        <div class="mt-auto pt-3 border-top border-light-subtle d-flex justify-content-between align-items-center gap-2">
                             <div>
                                 <small class="text-muted d-block" style="font-size: 0.72rem; line-height: 1;">Contado</small>
                                 <span class="product-price d-block">$@tel.Precio.ToString("N2")</span>
                                 <small class="installment-hint">o 12x $@cuotaMensual.ToString("N2")/mes</small>
                             </div>
-                            <button type="button"
-                                    class="btn btn-premium-detail btn-abrir-modal"
-                                    data-id="@tel.Id"
-                                    data-marca="@tel.Marca"
-                                    data-modelo="@tel.Modelo"
-                                    data-almacenamiento="@tel.Almacenamiento"
-                                    data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                    data-stock="@tel.Stock"
-                                    data-imagen="@tel.ImagenUrl">
-                                Ver Detalles
-                            </button>
+                            <div class="d-flex align-items-center gap-1">
+                                <button type="button"
+                                        class="btn btn-cart-quick btn-agregar-carrito"
+                                        data-id="@tel.Id"
+                                        data-marca="@tel.Marca"
+                                        data-modelo="@tel.Modelo"
+                                        data-almacenamiento="@tel.Almacenamiento"
+                                        data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-stock="@tel.Stock"
+                                        data-imagen="@tel.ImagenUrl"
+                                        title="Agregar al carrito"
+                                        @(tel.Stock <= 0 ? "disabled" : "")>
+                                    + 🛒
+                                </button>
+                                <button type="button"
+                                        class="btn btn-premium-detail btn-abrir-modal"
+                                        data-id="@tel.Id"
+                                        data-marca="@tel.Marca"
+                                        data-modelo="@tel.Modelo"
+                                        data-almacenamiento="@tel.Almacenamiento"
+                                        data-precio="@tel.Precio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-stock="@tel.Stock"
+                                        data-imagen="@tel.ImagenUrl">
+                                    Ver Detalles
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -214,30 +271,203 @@
     </div>
 </div>
 
+<!-- BOTÓN FLOTANTE DEL CARRITO -->
+<button type="button" id="fab-carrito" class="cart-fab shadow-lg" title="Abrir carrito de ventas">
+    <span class="fs-5">🛒</span>
+    <span class="fw-bold small">Carrito</span>
+    <span id="fab-cart-badge" class="badge rounded-pill bg-primary">0</span>
+</button>
+
 <!-- BARRA FLOTANTE DEL COMPARADOR -->
 <div id="barra-comparador" class="compare-dock d-none">
-    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div class="d-flex align-items-center gap-3 flex-wrap">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="badge rounded-pill bg-primary px-3 py-2">Comparador (<span id="comp-count">0</span>/2)</span>
             <div id="comp-slots" class="d-flex align-items-center gap-2 flex-wrap"></div>
         </div>
         <div class="d-flex align-items-center gap-2">
             <button type="button" id="btn-limpiar-comparador" class="btn btn-sm btn-outline-light rounded-pill px-3">Limpiar</button>
-            <button type="button" id="btn-abrir-comparador" class="btn btn-sm btn-light rounded-pill px-4 fw-bold" disabled>
+            <button type="button" id="btn-abrir-comparador" class="btn btn-sm btn-light rounded-pill px-3 fw-bold" disabled>
                 Comparar ahora
             </button>
         </div>
     </div>
 </div>
 
-<!-- MODAL ASISTENTE: ENCUENTRA TU TELÉFONO IDEAL -->
+<!-- MODAL RECIBO ÚNICO DE COMPRA -->
+<div id="modalRecibo" class="custom-modal-overlay" style="display: none;">
+    <div class="custom-modal-dialog" style="max-width: 660px;">
+        <div class="modal-glass-card overflow-hidden bg-white" id="area-impresion-recibo">
+            <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center no-print">
+                <div>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Comprobante Único de Compra</span>
+                    <h5 class="mb-0 fw-bold text-white">🧾 RECIBO OFICIAL DE VENTA</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" onclick="cerrarModalRecibo()"></button>
+            </div>
+
+            <div class="p-4 p-md-5 bg-white">
+                <div class="text-center pb-3 mb-3 border-bottom border-2">
+                    <h3 class="fw-extrabold mb-0" style="letter-spacing: -0.02em;">INNOVA STORE</h3>
+                    <small class="text-muted d-block">Sucursal Principal • Venta de Smartphones y Tecnología</small>
+                    <span id="rec-numero" class="badge bg-dark rounded-pill px-3 py-2 mt-2 fs-6">REC-00000</span>
+                </div>
+
+                <div class="row g-2 small mb-3 pb-3 border-bottom">
+                    <div class="col-6">
+                        <span class="text-muted d-block">Fecha y Hora:</span>
+                        <strong id="rec-fecha" class="text-dark"></strong>
+                    </div>
+                    <div class="col-6 text-end">
+                        <span class="text-muted d-block">Asesor de Venta:</span>
+                        <strong id="rec-vendedor" class="text-dark"></strong>
+                    </div>
+                    <div class="col-12 mt-2">
+                        <span class="text-muted d-block">Cliente:</span>
+                        <strong id="rec-cliente" class="text-dark"></strong>
+                    </div>
+                </div>
+
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr class="small text-uppercase text-muted">
+                                <th>Cant.</th>
+                                <th>Equipo</th>
+                                <th class="text-end">P. Unit.</th>
+                                <th class="text-end">Subtotal</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rec-tabla-items" class="small"></tbody>
+                    </table>
+                </div>
+
+                <div class="price-box p-3 rounded-4 d-flex justify-content-between align-items-center">
+                    <div>
+                        <small class="text-muted d-block">Total de artículos: <strong id="rec-total-equipos" class="text-dark">0</strong></small>
+                        <small class="text-success fw-semibold">✔ Garantía oficial de 12 meses incluida</small>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">TOTAL PAGADO</small>
+                        <span id="rec-gran-total" class="fs-3 fw-bold text-dark">$0.00</span>
+                    </div>
+                </div>
+
+                <p class="text-center text-muted small mt-3 mb-0">
+                    ¡Gracias por su compra en INNOVA STORE! Conserve este único recibo para cualquier gestión de garantía.
+                </p>
+            </div>
+
+            <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center no-print">
+                <button type="button" class="btn btn-outline-dark rounded-pill px-4" onclick="cerrarModalRecibo()">Cerrar</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" onclick="window.print()">
+                    🖨️ Imprimir / Guardar PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CARRITO DE VENTAS (MULTI-TELÉFONO) -->
+<div id="modalCarrito" class="custom-modal-overlay" style="display: none;">
+    <div class="custom-modal-dialog" style="max-width: 860px;">
+        <div class="modal-glass-card overflow-hidden">
+            <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Facturación Unificada en Sucursal</span>
+                    <h5 class="mb-0 fw-bold text-white">🛒 CARRITO DE COMPRA</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" onclick="cerrarModalCarrito()"></button>
+            </div>
+
+            <form asp-action="RegistrarVentaCarrito" method="post" id="form-carrito-venta">
+                <div class="p-4 bg-white">
+                    <div id="carrito-vacio-msg" class="text-center py-4">
+                        <div class="fs-1 mb-2">🛒</div>
+                        <h6 class="fw-bold">El carrito está vacío</h6>
+                        <p class="text-muted small mb-0">Agrega uno o varios teléfonos desde el catálogo con el botón <strong>+ 🛒</strong> para emitir un solo recibo.</p>
+                    </div>
+
+                    <div id="carrito-contenido" class="d-none">
+                        <div id="carrito-lista-items" class="mb-3" style="max-height: 290px; overflow-y: auto;"></div>
+
+                        <div class="price-box p-3 rounded-4 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <small class="text-muted d-block">Equipos en carrito: <strong id="carrito-total-uds" class="text-dark">0</strong></small>
+                                <small class="installment-hint">Ref. 12 cuotas: <strong id="carrito-cuota-ref">$0.00 / mes</strong></small>
+                            </div>
+                            <div class="text-end">
+                                <small class="text-muted d-block">Total del Recibo</small>
+                                <span id="carrito-gran-total" class="fs-3 fw-bold text-dark">$0.00</span>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 bg-light p-3 rounded-4 border">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Vendedor Autorizado *</label>
+                                <select name="empleadoId" class="form-select rounded-3" required>
+                                    <option value="">-- Seleccione asesor --</option>
+                                    @foreach (var emp in empleados)
+                                    {
+                                        <option value="@emp.Id">@emp.NombreCompleto (@emp.Cargo)</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Cliente (Opcional)</label>
+                                <select name="clienteId" class="form-select rounded-3">
+                                    <option value="">Consumidor Final / Sin registrar</option>
+                                    @foreach (var cli in clientes)
+                                    {
+                                        <option value="@cli.Id">@cli.NombreCompleto (DUI: @cli.DUI)</option>
+                                    }
+                                </select>
+                            </div>
+
+                            @if (adminLogueado)
+                            {
+                                <div class="col-12">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
+                                        🔓 Sesión de personal autorizado verificada
+                                    </span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="col-12">
+                                    <label class="form-label small fw-bold text-danger">Clave de Autorización de Tienda *</label>
+                                    <input type="password" name="claveAutorizacion" class="form-control rounded-3" placeholder="Ingrese clave de personal autorizado para facturar" required />
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <button type="button" id="btn-vaciar-carrito" class="btn btn-sm btn-outline-danger rounded-pill px-3 d-none">
+                        Vaciar carrito
+                    </button>
+                    <div class="ms-auto d-flex gap-2">
+                        <button type="button" class="btn btn-outline-dark rounded-pill px-4" onclick="cerrarModalCarrito()">Seguir viendo</button>
+                        <button type="submit" id="btn-confirmar-venta-carrito" class="btn btn-success rounded-pill px-4 fw-bold d-none">
+                            🧾 Finalizar Compra y Generar Recibo
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL ASISTENTE: RECOMENDADOR PARA CLIENTE -->
 <div id="modalAsistente" class="custom-modal-overlay" style="display: none;">
     <div class="custom-modal-dialog" style="max-width: 780px;">
         <div class="modal-glass-card overflow-hidden">
             <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
                 <div>
-                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Recomendador Inteligente</span>
-                    <h5 class="mb-0 fw-bold text-white">✨ ENCUENTRA TU TELÉFONO IDEAL</h5>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Asesoría Rápida en Tienda</span>
+                    <h5 class="mb-0 fw-bold text-white">✨ RECOMENDADOR SEGÚN PERFIL DEL CLIENTE</h5>
                 </div>
                 <button type="button" class="btn-close btn-close-white" onclick="cerrarModalAsistente()"></button>
             </div>
@@ -245,7 +475,7 @@
             <div class="p-4 bg-white">
                 <div class="row g-3 mb-4">
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-muted text-uppercase">1. ¿Qué priorizas más?</label>
+                        <label class="form-label small fw-bold text-muted text-uppercase">1. Prioridad del cliente</label>
                         <select id="quiz-uso" class="form-select rounded-3">
                             <option value="flagship">💎 Máxima potencia y lujo</option>
                             <option value="camara">📸 Fotografía y video Pro</option>
@@ -254,7 +484,7 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-muted text-uppercase">2. Ecosistema favorito</label>
+                        <label class="form-label small fw-bold text-muted text-uppercase">2. Sistema preferido</label>
                         <select id="quiz-so" class="form-select rounded-3">
                             <option value="todos">🌐 Cualquiera (iOS o Android)</option>
                             <option value="ios">🍎 Apple iOS</option>
@@ -274,7 +504,7 @@
 
                 <div class="d-grid mb-4">
                     <button type="button" id="btn-calcular-recomendacion" class="btn btn-dark rounded-pill py-2 fw-bold">
-                        Analizar Catálogo y Mostrar Recomendados
+                        Filtrar Opciones Disponibles en Stock
                     </button>
                 </div>
 
@@ -294,7 +524,7 @@
         <div class="modal-glass-card overflow-hidden">
             <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
                 <div>
-                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Análisis Técnico Lado a Lado</span>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Análisis Técnico para Asesoría</span>
                     <h5 class="mb-0 fw-bold text-white">COMPARADOR SMARTPHONE PRO</h5>
                 </div>
                 <button type="button" class="btn-close btn-close-white" onclick="cerrarModalComparador()"></button>
@@ -309,13 +539,13 @@
     </div>
 </div>
 
-<!-- MODAL FICHA TÉCNICA + SIMULADOR DE CUOTAS -->
+<!-- MODAL FICHA TÉCNICA + SIMULADOR DE CUOTAS + REGISTRAR VENTA -->
 <div id="modalPersonalizado" class="custom-modal-overlay" style="display: none;">
     <div class="custom-modal-dialog" style="max-width: 860px;">
         <div class="modal-glass-card overflow-hidden">
             <div class="modal-premium-header px-4 py-3 d-flex justify-content-between align-items-center">
                 <div>
-                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Ficha Técnica Oficial</span>
+                    <span class="text-uppercase text-white-50 d-block" style="font-size: 0.7rem; letter-spacing: 1.5px;">Ficha de Consulta en Tienda</span>
                     <h5 class="mb-0 fw-bold text-white">INNOVA STORE</h5>
                 </div>
                 <button type="button" class="btn-close btn-close-white" onclick="cerrarModal()"></button>
@@ -346,7 +576,7 @@
 
                         <div class="specs-grid rounded-4 border bg-light p-3 mb-3">
                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted small">Código de Referencia</span>
+                                <span class="text-muted small">Código en Sistema</span>
                                 <span id="det-id" class="fw-bold small text-dark"></span>
                             </div>
                             <div class="d-flex justify-content-between py-1 border-bottom">
@@ -354,7 +584,7 @@
                                 <span id="det-almacenamiento" class="fw-bold small text-dark"></span>
                             </div>
                             <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted small">Disponibilidad</span>
+                                <span class="text-muted small">Existencia en Sucursal</span>
                                 <span id="det-stock" class="fw-bold small text-dark"></span>
                             </div>
                             <div class="d-flex justify-content-between pt-1">
@@ -400,8 +630,15 @@
             </div>
 
             <div class="px-4 py-3 bg-light border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <small class="text-muted">Disponible en tienda física • Factura y garantía incluida</small>
-                <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" onclick="cerrarModal()">Cerrar</button>
+                <button type="button" class="btn btn-outline-dark rounded-pill px-4 fw-semibold" onclick="cerrarModal()">Cerrar</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="btn-modal-agregar-carrito" class="btn btn-outline-primary rounded-pill px-4 fw-bold">
+                        🛒 Agregar al Carrito
+                    </button>
+                    <a id="btn-registrar-venta-directa" href="/Home/Panel" class="btn btn-dark rounded-pill px-4 fw-bold">
+                        📋 Registrar Venta
+                    </a>
+                </div>
             </div>
         </div>
     </div>
@@ -415,7 +652,7 @@
         background: radial-gradient(circle at 10% 5%, #e0e7ff 0%, transparent 40%), radial-gradient(circle at 90% 15%, #dbeafe 0%, transparent 45%), linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
         color: #0f172a;
         min-height: 100vh;
-        padding-bottom: 5rem;
+        padding-bottom: 5.5rem;
     }
 
     /* Hero Banner Flagship */
@@ -456,7 +693,7 @@
     .hero-subtitle {
         color: #cbd5e1;
         font-size: 0.96rem;
-        max-width: 560px;
+        max-width: 580px;
     }
 
     .btn-hero-primary {
@@ -485,6 +722,19 @@
             color: #ffffff;
             transform: translateY(-2px);
             box-shadow: 0 12px 28px rgba(79, 70, 229, 0.55);
+        }
+
+    .btn-hero-cart {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
+        border: 1px solid rgba(52, 211, 153, 0.4);
+        transition: all 0.2s ease;
+    }
+
+        .btn-hero-cart:hover {
+            background: #10b981;
+            color: #ffffff;
+            transform: translateY(-2px);
         }
 
     .hero-stat-card {
@@ -811,9 +1061,30 @@
         color: #2563eb;
     }
 
+    .btn-cart-quick {
+        border-radius: 999px;
+        padding: 0.5rem 0.8rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        background: #eff6ff;
+        color: #2563eb;
+        border: 1px solid #bfdbfe;
+        transition: all 0.2s ease;
+    }
+
+        .btn-cart-quick:hover:not(:disabled) {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .btn-cart-quick:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
     .btn-premium-detail {
         border-radius: 999px;
-        padding: 0.5rem 1.15rem;
+        padding: 0.5rem 1.05rem;
         font-size: 0.84rem;
         font-weight: 600;
         background: #0f172a;
@@ -833,21 +1104,50 @@
         border-radius: 24px;
     }
 
+    /* Botón Flotante Carrito */
+    .cart-fab {
+        position: fixed;
+        bottom: 20px;
+        right: 22px;
+        z-index: 9992;
+        background: #0f172a;
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        padding: 0.75rem 1.2rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+        .cart-fab:hover {
+            background: #2563eb;
+            transform: translateY(-2px);
+        }
+
     /* Dock flotante Comparador */
     .compare-dock {
         position: fixed;
-        bottom: 18px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: min(94%, 860px);
+        bottom: 20px;
+        left: 22px;
+        width: min(calc(100% - 210px), 680px);
         background: rgba(15, 23, 42, 0.94);
         backdrop-filter: blur(12px);
         color: #ffffff;
-        padding: 0.85rem 1.25rem;
+        padding: 0.75rem 1.1rem;
         border-radius: 22px;
         box-shadow: 0 20px 45px rgba(15, 23, 42, 0.4);
         border: 1px solid rgba(255, 255, 255, 0.14);
         z-index: 9990;
+    }
+
+    @@media (max-width: 768px) {
+        .compare-dock {
+            bottom: 82px;
+            left: 16px;
+            width: calc(100% - 32px);
+        }
     }
 
     .comp-chip {
@@ -936,6 +1236,31 @@
         background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
         border: 1px solid #dbeafe;
     }
+
+    /* Impresión limpia solo del Recibo Único */
+    @@media print {
+        body * {
+            visibility: hidden !important;
+        }
+
+        #modalRecibo, #modalRecibo * {
+            visibility: visible !important;
+        }
+
+        #modalRecibo {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            background: #ffffff !important;
+            backdrop-filter: none !important;
+            padding: 0 !important;
+        }
+
+        .no-print {
+            display: none !important;
+        }
+    }
 </style>
 
 @section Scripts {
@@ -948,6 +1273,233 @@
         const mensajeSinResultados = document.getElementById('sin-resultados');
         const contadorResultados = document.getElementById('contador-resultados');
         const listaTelefonos = document.getElementById('lista-telefonos');
+
+        /* --- Recibo Único de Compra --- */
+        const modalRecibo = document.getElementById('modalRecibo');
+        let ultimoRecibo = null;
+
+        @if (!string.IsNullOrEmpty(reciboJson))
+        {
+                <text>
+                try {
+                    ultimoRecibo = @Html.Raw(reciboJson);
+                    sessionStorage.setItem('innova_ultimo_recibo', JSON.stringify(ultimoRecibo));
+                } catch (e) { console.error(e); }
+                </text>
+        }
+
+        if (!ultimoRecibo) {
+            const guardado = sessionStorage.getItem('innova_ultimo_recibo');
+            if (guardado) ultimoRecibo = JSON.parse(guardado);
+        }
+
+        function abrirModalRecibo() {
+            if (!ultimoRecibo) return;
+            document.getElementById('rec-numero').textContent = ultimoRecibo.NumeroRecibo;
+            document.getElementById('rec-fecha').textContent = ultimoRecibo.Fecha;
+            document.getElementById('rec-vendedor').textContent = `${ultimoRecibo.Vendedor} (${ultimoRecibo.CargoVendedor})`;
+            document.getElementById('rec-cliente').textContent = ultimoRecibo.Cliente;
+            document.getElementById('rec-total-equipos').textContent = ultimoRecibo.TotalEquipos;
+            document.getElementById('rec-gran-total').textContent = `$${Number(ultimoRecibo.GranTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+            document.getElementById('rec-tabla-items').innerHTML = ultimoRecibo.Items.map(it => `
+                <tr>
+                    <td class="fw-bold">${it.Cantidad}</td>
+                    <td>
+                        <strong>${it.Marca} ${it.Modelo}</strong>
+                        <span class="text-muted d-block" style="font-size: 0.72rem;">Capacidad: ${it.Almacenamiento}</span>
+                    </td>
+                    <td class="text-end">$${Number(it.PrecioUnitario).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td class="text-end fw-bold">$${Number(it.Subtotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                </tr>
+            `).join('');
+
+            modalRecibo.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function cerrarModalRecibo() {
+            modalRecibo.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+
+        modalRecibo.addEventListener('click', (e) => {
+            if (e.target === modalRecibo) cerrarModalRecibo();
+        });
+
+        @if (!string.IsNullOrEmpty(reciboJson))
+        {
+                <text>abrirModalRecibo();</text>
+        }
+
+        /* --- Carrito Multi-Teléfono en localStorage --- */
+        @if (limpiarCarrito)
+        {
+                <text>localStorage.removeItem('innova_carrito');</text>
+        }
+
+        let carrito = JSON.parse(localStorage.getItem('innova_carrito') || '[]');
+        const modalCarrito = document.getElementById('modalCarrito');
+        const heroCartCount = document.getElementById('hero-cart-count');
+        const fabCartBadge = document.getElementById('fab-cart-badge');
+
+        const catalogoMap = {};
+        document.querySelectorAll('.tarjeta-telefono').forEach(el => {
+            catalogoMap[el.dataset.id] = {
+                id: el.dataset.id,
+                marca: el.dataset.marca,
+                modelo: el.dataset.modelo,
+                almacenamiento: el.dataset.almacenamiento,
+                precio: parseFloat(el.dataset.precio),
+                stock: parseInt(el.dataset.stock),
+                imagen: el.dataset.imagen || '/images/telefono-default.png'
+            };
+        });
+
+        carrito = carrito
+            .filter(item => catalogoMap[item.id] && catalogoMap[item.id].stock > 0)
+            .map(item => ({
+                ...catalogoMap[item.id],
+                cantidad: Math.min(item.cantidad, catalogoMap[item.id].stock)
+            }));
+        localStorage.setItem('innova_carrito', JSON.stringify(carrito));
+
+        function guardarYRenderizarCarrito() {
+            localStorage.setItem('innova_carrito', JSON.stringify(carrito));
+            const totalUnidades = carrito.reduce((acc, item) => acc + item.cantidad, 0);
+            const totalDinero = carrito.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
+
+            heroCartCount.textContent = totalUnidades;
+            fabCartBadge.textContent = totalUnidades;
+
+            const vacioMsg = document.getElementById('carrito-vacio-msg');
+            const contenido = document.getElementById('carrito-contenido');
+            const btnVaciar = document.getElementById('btn-vaciar-carrito');
+            const btnConfirmar = document.getElementById('btn-confirmar-venta-carrito');
+            const listaItems = document.getElementById('carrito-lista-items');
+
+            if (carrito.length === 0) {
+                vacioMsg.classList.remove('d-none');
+                contenido.classList.add('d-none');
+                btnVaciar.classList.add('d-none');
+                btnConfirmar.classList.add('d-none');
+                listaItems.innerHTML = '';
+                return;
+            }
+
+            vacioMsg.classList.add('d-none');
+            contenido.classList.remove('d-none');
+            btnVaciar.classList.remove('d-none');
+            btnConfirmar.classList.remove('d-none');
+
+            document.getElementById('carrito-total-uds').textContent = totalUnidades;
+            document.getElementById('carrito-gran-total').textContent = `$${totalDinero.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            document.getElementById('carrito-cuota-ref').textContent = `$${(totalDinero / 12).toFixed(2)} / mes`;
+
+            listaItems.innerHTML = carrito.map(item => `
+                <div class="border rounded-4 p-2 px-3 mb-2 bg-light d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <input type="hidden" name="telefonoIds" value="${item.id}" />
+                    <input type="hidden" name="cantidades" value="${item.cantidad}" />
+
+                    <div class="d-flex align-items-center gap-3">
+                        <img src="${item.imagen}" alt="${item.modelo}" style="width: 46px; height: 46px; object-fit: contain; background: #fff; border-radius: 10px; padding: 3px;" onerror="this.onerror=null;this.src='/images/telefono-default.png';">
+                        <div>
+                            <small class="text-muted fw-bold text-uppercase d-block" style="font-size: 0.68rem;">${item.marca}</small>
+                            <strong class="text-dark">${item.modelo}</strong>
+                            <small class="text-muted d-block">${item.almacenamiento} • $${item.precio.toFixed(2)} c/u (Stock: ${item.stock})</small>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 ms-auto">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary fw-bold btn-cart-qty" data-id="${item.id}" data-delta="-1">-</button>
+                            <span class="btn btn-white border-secondary-subtle fw-bold disabled text-dark">${item.cantidad}</span>
+                            <button type="button" class="btn btn-outline-secondary fw-bold btn-cart-qty" data-id="${item.id}" data-delta="1" ${item.cantidad >= item.stock ? 'disabled' : ''}>+</button>
+                        </div>
+                        <strong class="text-primary ms-2" style="min-width: 85px; text-align: right;">
+                            $${(item.precio * item.cantidad).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-circle btn-cart-del" data-id="${item.id}" title="Quitar">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function agregarAlCarrito(equipo, abrirModal = false) {
+            if (!equipo || equipo.stock <= 0) return;
+            const existente = carrito.find(i => i.id === equipo.id);
+            if (existente) {
+                if (existente.cantidad < equipo.stock) {
+                    existente.cantidad++;
+                }
+            } else {
+                carrito.push({ ...equipo, cantidad: 1 });
+            }
+            guardarYRenderizarCarrito();
+            if (abrirModal) abrirModalCarrito();
+        }
+
+        document.querySelectorAll('.btn-agregar-carrito').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const eq = catalogoMap[btn.dataset.id];
+                agregarAlCarrito(eq, false);
+                const textoOriginal = btn.textContent;
+                btn.textContent = '✓';
+                btn.classList.add('btn-success', 'text-white');
+                setTimeout(() => {
+                    btn.textContent = textoOriginal;
+                    btn.classList.remove('btn-success', 'text-white');
+                }, 700);
+            });
+        });
+
+        document.getElementById('carrito-lista-items').addEventListener('click', (e) => {
+            const btnQty = e.target.closest('.btn-cart-qty');
+            if (btnQty) {
+                const id = btnQty.dataset.id;
+                const delta = parseInt(btnQty.dataset.delta);
+                const item = carrito.find(i => i.id === id);
+                if (!item) return;
+                item.cantidad += delta;
+                if (item.cantidad <= 0) {
+                    carrito = carrito.filter(i => i.id !== id);
+                } else if (item.cantidad > item.stock) {
+                    item.cantidad = item.stock;
+                }
+                guardarYRenderizarCarrito();
+                return;
+            }
+
+            const btnDel = e.target.closest('.btn-cart-del');
+            if (btnDel) {
+                carrito = carrito.filter(i => i.id !== btnDel.dataset.id);
+                guardarYRenderizarCarrito();
+            }
+        });
+
+        document.getElementById('btn-vaciar-carrito').addEventListener('click', () => {
+            carrito = [];
+            guardarYRenderizarCarrito();
+        });
+
+        function abrirModalCarrito() {
+            guardarYRenderizarCarrito();
+            modalCarrito.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function cerrarModalCarrito() {
+            modalCarrito.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+
+        document.getElementById('fab-carrito').addEventListener('click', abrirModalCarrito);
+        document.getElementById('btn-abrir-carrito-hero').addEventListener('click', abrirModalCarrito);
+        modalCarrito.addEventListener('click', (e) => {
+            if (e.target === modalCarrito) cerrarModalCarrito();
+        });
+
+        guardarYRenderizarCarrito();
 
         /* --- Favoritos en localStorage --- */
         let favoritosIds = JSON.parse(localStorage.getItem('innova_favoritos') || '[]');
@@ -1149,16 +1701,7 @@
                     equiposComparar.shift();
                 }
 
-                equiposComparar.push({
-                    id: id,
-                    marca: btn.dataset.marca,
-                    modelo: btn.dataset.modelo,
-                    almacenamiento: btn.dataset.almacenamiento,
-                    precio: parseFloat(btn.dataset.precio),
-                    stock: parseInt(btn.dataset.stock),
-                    imagen: btn.dataset.imagen
-                });
-
+                equiposComparar.push(catalogoMap[id]);
                 actualizarDockComparador();
             });
         });
@@ -1184,9 +1727,9 @@
 
             let veredictoTexto = 'Ambos modelos ofrecen un equilibrio excelente en su categoría.';
             if (masBaratoId === a.id && masEspacioId === b.id) {
-                veredictoTexto = `El <strong>${a.modelo}</strong> te ahorra <strong>$${diffPrecio}</strong>, mientras que el <strong>${b.modelo}</strong> te da mayor capacidad (${b.almacenamiento}).`;
+                veredictoTexto = `El <strong>${a.modelo}</strong> ahorra <strong>$${diffPrecio}</strong> al cliente, mientras que el <strong>${b.modelo}</strong> ofrece mayor capacidad (${b.almacenamiento}).`;
             } else if (masBaratoId === b.id && masEspacioId === a.id) {
-                veredictoTexto = `El <strong>${b.modelo}</strong> te ahorra <strong>$${diffPrecio}</strong>, mientras que el <strong>${a.modelo}</strong> te da mayor capacidad (${a.almacenamiento}).`;
+                veredictoTexto = `El <strong>${b.modelo}</strong> ahorra <strong>$${diffPrecio}</strong> al cliente, mientras que el <strong>${a.modelo}</strong> ofrece mayor capacidad (${a.almacenamiento}).`;
             } else if (masBaratoId) {
                 const ganadorPrecio = masBaratoId === a.id ? a : b;
                 veredictoTexto = `El <strong>${ganadorPrecio.modelo}</strong> destaca por relación valor-precio con un ahorro directo de <strong>$${diffPrecio}</strong>.`;
@@ -1208,7 +1751,7 @@
                                     <span class="featured-badge ms-1">${specs.gama}</span>
                                 </div>
                                 <div class="d-flex gap-1">
-                                    ${esMasEconomico ? `<span class="badge rounded-pill bg-success">🏆 Ahorras $${diffPrecio}</span>` : ''}
+                                    ${esMasEconomico ? `<span class="badge rounded-pill bg-success">🏆 Ahorra $${diffPrecio}</span>` : ''}
                                     ${esMayorCapacidad ? `<span class="badge rounded-pill bg-primary">🏆 Más GB</span>` : ''}
                                 </div>
                             </div>
@@ -1247,11 +1790,19 @@
                                     <strong>${eq.stock > 0 ? `${eq.stock} unidades` : 'Agotado'}</strong>
                                 </li>
                             </ul>
-                            <button type="button"
-                                    data-open-id="${eq.id}"
-                                    class="btn btn-ver-desde-comp ${eq.stock > 0 ? 'btn-dark' : 'btn-outline-secondary'} w-100 rounded-pill fw-bold">
-                                ${eq.stock > 0 ? 'Simular Cuotas y Ficha' : 'Sin Existencias'}
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="button"
+                                        data-cart-id="${eq.id}"
+                                        class="btn btn-comp-cart btn-outline-primary rounded-pill fw-bold"
+                                        ${eq.stock <= 0 ? 'disabled' : ''}>
+                                    + 🛒
+                                </button>
+                                <button type="button"
+                                        data-open-id="${eq.id}"
+                                        class="btn btn-ver-desde-comp ${eq.stock > 0 ? 'btn-dark' : 'btn-outline-secondary'} flex-grow-1 rounded-pill fw-bold">
+                                    ${eq.stock > 0 ? 'Ver Ficha y Venta' : 'Sin Existencias'}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 `;
@@ -1272,6 +1823,12 @@
         });
 
         document.getElementById('cuerpo-comparador').addEventListener('click', (e) => {
+            const btnCart = e.target.closest('.btn-comp-cart');
+            if (btnCart) {
+                cerrarModalComparador();
+                agregarAlCarrito(catalogoMap[btnCart.dataset.cartId], true);
+                return;
+            }
             const btn = e.target.closest('.btn-ver-desde-comp');
             if (!btn) return;
             const id = btn.dataset.openId;
@@ -1288,7 +1845,7 @@
             if (e.target === modalComparador) cerrarModalComparador();
         });
 
-        /* --- Asistente Interactivo: Encuentra tu Teléfono Ideal --- */
+        /* --- Asistente Interactivo --- */
         const modalAsistente = document.getElementById('modalAsistente');
 
         document.getElementById('btn-abrir-asistente').addEventListener('click', () => {
@@ -1311,16 +1868,7 @@
             const so = document.getElementById('quiz-so').value;
             const maxPresupuesto = parseFloat(document.getElementById('quiz-presupuesto').value);
 
-            const candidatos = Array.from(listaTelefonos.querySelectorAll('.tarjeta-telefono'))
-                .map(el => ({
-                    id: el.dataset.id,
-                    marca: el.dataset.marca,
-                    modelo: el.dataset.modelo,
-                    almacenamiento: el.dataset.almacenamiento,
-                    precio: parseFloat(el.dataset.precio),
-                    stock: parseInt(el.dataset.stock),
-                    imagen: el.dataset.imagen
-                }))
+            const candidatos = Object.values(catalogoMap)
                 .filter(t => t.stock > 0 && t.precio <= maxPresupuesto)
                 .filter(t => {
                     const esApple = t.marca.toLowerCase().includes('apple');
@@ -1333,7 +1881,7 @@
             if (candidatos.length === 0) {
                 contenedorRes.innerHTML = `
                     <div class="alert alert-warning rounded-4 text-center mb-0">
-                        No hay modelos disponibles con esa combinación exacta. Prueba ampliando el presupuesto o eligiendo "Cualquiera" en ecosistema.
+                        No hay modelos en stock con esa combinación exacta. Prueba ampliando el presupuesto o eligiendo "Cualquiera" en sistema.
                     </div>`;
                 return;
             }
@@ -1368,9 +1916,10 @@
                                 <h6 class="fw-bold mb-1">${item.modelo}</h6>
                                 <small class="text-muted mb-2">${item.almacenamiento}</small>
                                 <div class="fw-bold text-primary fs-5 mb-3 mt-auto">$${item.precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                                <button type="button" data-rec-id="${item.id}" class="btn btn-sm btn-dark rounded-pill w-100 fw-semibold btn-abrir-rec">
-                                    Ver Ficha y Cuotas
-                                </button>
+                                <div class="d-flex gap-1">
+                                    <button type="button" data-rec-cart="${item.id}" class="btn btn-sm btn-outline-primary rounded-pill fw-bold btn-rec-cart">+ 🛒</button>
+                                    <button type="button" data-rec-id="${item.id}" class="btn btn-sm btn-dark rounded-pill flex-grow-1 fw-semibold btn-abrir-rec">Ver Ficha</button>
+                                </div>
                             </div>
                         </div>
                     `).join('')}
@@ -1379,6 +1928,12 @@
         });
 
         document.getElementById('resultados-asistente').addEventListener('click', (e) => {
+            const btnCart = e.target.closest('.btn-rec-cart');
+            if (btnCart) {
+                cerrarModalAsistente();
+                agregarAlCarrito(catalogoMap[btnCart.dataset.recCart], true);
+                return;
+            }
             const btn = e.target.closest('.btn-abrir-rec');
             if (!btn) return;
             const id = btn.dataset.recId;
@@ -1386,18 +1941,21 @@
             document.querySelector(`.btn-abrir-modal[data-id="${id}"]`)?.click();
         });
 
-        /* --- Modal Ficha Técnica + Simulador de Prima y Cuotas --- */
+        /* --- Modal Ficha Técnica + Simulador + Registrar Venta --- */
         const modalEl = document.getElementById('modalPersonalizado');
         const modalImgStage = document.getElementById('modal-img-stage');
         const simPrima = document.getElementById('sim-prima');
         const simPrimaVal = document.getElementById('sim-prima-val');
         const simPlazo = document.getElementById('sim-plazo');
-        let precioModalActual = 0;
+        const btnModalAgregarCarrito = document.getElementById('btn-modal-agregar-carrito');
+        const btnRegistrarVentaDirecta = document.getElementById('btn-registrar-venta-directa');
+        let equipoModalActual = null;
 
         function recalcularCuotasModal() {
+            if (!equipoModalActual) return;
             const prima = parseFloat(simPrima.value) || 0;
             const meses = parseInt(simPlazo.value) || 12;
-            const saldo = Math.max(0, precioModalActual - prima);
+            const saldo = Math.max(0, equipoModalActual.precio - prima);
             const cuota = saldo / meses;
 
             simPrimaVal.textContent = `$${prima.toFixed(2)}`;
@@ -1406,6 +1964,12 @@
 
         simPrima.addEventListener('input', recalcularCuotasModal);
         simPlazo.addEventListener('change', recalcularCuotasModal);
+
+        btnModalAgregarCarrito.addEventListener('click', () => {
+            if (!equipoModalActual || equipoModalActual.stock <= 0) return;
+            cerrarModal();
+            agregarAlCarrito(equipoModalActual, true);
+        });
 
         function cerrarModal() {
             modalEl.style.display = 'none';
@@ -1421,6 +1985,8 @@
                 if (modalEl.style.display === 'flex') cerrarModal();
                 if (modalComparador.style.display === 'flex') cerrarModalComparador();
                 if (modalAsistente.style.display === 'flex') cerrarModalAsistente();
+                if (modalCarrito.style.display === 'flex') cerrarModalCarrito();
+                if (modalRecibo.style.display === 'flex') cerrarModalRecibo();
             }
         });
 
@@ -1472,13 +2038,8 @@
 
         document.querySelectorAll('.btn-abrir-modal').forEach(btn => {
             btn.addEventListener('click', () => {
-                const id = btn.dataset.id;
-                const marca = btn.dataset.marca;
-                const modelo = btn.dataset.modelo;
-                const almacenamiento = btn.dataset.almacenamiento;
-                precioModalActual = parseFloat(btn.dataset.precio);
-                const stock = parseInt(btn.dataset.stock);
-                const imagen = btn.dataset.imagen;
+                equipoModalActual = catalogoMap[btn.dataset.id];
+                const { id, marca, modelo, almacenamiento, precio, stock, imagen } = equipoModalActual;
 
                 document.getElementById('det-id').textContent = `#TEL-${id.padStart(3, '0')}`;
                 document.getElementById('det-marca').textContent = marca;
@@ -1486,9 +2047,11 @@
                 document.getElementById('det-almacenamiento').textContent = almacenamiento;
                 document.getElementById('det-stock').textContent = `${stock} unidades disponibles`;
                 document.getElementById('det-imagen').src = imagen;
-                document.getElementById('det-precio').textContent = `$${precioModalActual.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('det-precio').textContent = `$${precio.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-                const maxPrima = Math.floor((precioModalActual * 0.5) / 10) * 10;
+                btnRegistrarVentaDirecta.href = `/Home/Panel?telefonoId=${id}`;
+
+                const maxPrima = Math.floor((precio * 0.5) / 10) * 10;
                 simPrima.max = maxPrima;
                 simPrima.value = 0;
                 simPlazo.value = '12';
@@ -1498,9 +2061,11 @@
 
                 const estadoEl = document.getElementById('det-estado');
                 if (stock > 0) {
-                    estadoEl.innerHTML = '<span class="stock-pill stock-ok">Entrega inmediata</span>';
+                    estadoEl.innerHTML = '<span class="stock-pill stock-ok">Disponible en sucursal</span>';
+                    btnModalAgregarCarrito.disabled = false;
                 } else {
                     estadoEl.innerHTML = '<span class="stock-pill stock-out">Sin existencias</span>';
+                    btnModalAgregarCarrito.disabled = true;
                 }
 
                 modalEl.style.display = 'flex';

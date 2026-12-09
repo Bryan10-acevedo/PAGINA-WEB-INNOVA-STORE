@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pagina_web.Data;
 using Pagina_web.Models;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Pagina_web.Controllers
@@ -15,7 +16,7 @@ namespace Pagina_web.Controllers
             _context = context;
         }
 
-        // CATÁLOGO PÚBLICO
+        // CATÁLOGO DE TIENDA
         public async Task<IActionResult> Index()
         {
             var telefonos = await _context.Telefonos
@@ -23,96 +24,131 @@ namespace Pagina_web.Controllers
                 .Where(t => t.Activo)
                 .OrderByDescending(t => t.Id)
                 .ToListAsync();
+
+            ViewBag.Empleados = await _context.Empleados
+                .AsNoTracking()
+                .Where(e => e.Activo)
+                .OrderBy(e => e.NombreCompleto)
+                .ToListAsync();
+
+            ViewBag.Clientes = await _context.Clientes
+                .AsNoTracking()
+                .Where(c => c.Activo)
+                .OrderBy(c => c.NombreCompleto)
+                .ToListAsync();
+
+            ViewBag.AdminLogueado = HttpContext.Session.GetString("AdminLogueado") == "true";
+
             return View(telefonos);
         }
 
-        // COMPRA PÚBLICA DESDE EL CATÁLOGO
+        // REGISTRAR VENTA DESDE EL CARRITO EN UN SOLO RECIBO UNIFICADO
         [HttpPost]
-        public async Task<IActionResult> ComprarWeb(int telefonoId, int cantidad, string nombreCompleto, string dui, string telefono, string? acabado, string? planPago)
+        public async Task<IActionResult> RegistrarVentaCarrito(List<int> telefonoIds, List<int> cantidades, int empleadoId, int? clienteId, string? claveAutorizacion)
         {
-            var tel = await _context.Telefonos.FindAsync(telefonoId);
-            if (tel == null || !tel.Activo || tel.Stock <= 0)
+            bool esAdmin = HttpContext.Session.GetString("AdminLogueado") == "true";
+            if (!esAdmin)
             {
-                TempData["CompraError"] = "El equipo seleccionado ya no cuenta con existencias disponibles.";
-                return RedirectToAction("Index");
-            }
-
-            if (cantidad <= 0 || cantidad > tel.Stock)
-            {
-                TempData["CompraError"] = $"Cantidad inválida. Solo quedan {tel.Stock} unidades disponibles de {tel.Modelo}.";
-                return RedirectToAction("Index");
-            }
-
-            if (string.IsNullOrWhiteSpace(nombreCompleto) || string.IsNullOrWhiteSpace(dui) || !Regex.IsMatch(dui.Trim(), @"^\d{8}-\d$"))
-            {
-                TempData["CompraError"] = "Ingrese su nombre completo y un DUI válido (formato 00000000-0) para emitir su factura.";
-                return RedirectToAction("Index");
-            }
-
-            if (string.IsNullOrWhiteSpace(telefono) || telefono.Trim().Length < 8)
-            {
-                TempData["CompraError"] = "Ingrese un número de teléfono de contacto válido.";
-                return RedirectToAction("Index");
-            }
-
-            var cliente = await _context.Clientes.FirstOrDefaultAsync(c => c.DUI == dui.Trim());
-            if (cliente == null)
-            {
-                cliente = new Cliente
+                if (claveAutorizacion?.Trim() != "admin123")
                 {
-                    NombreCompleto = nombreCompleto.Trim(),
-                    DUI = dui.Trim(),
-                    Telefono = telefono.Trim(),
-                    Activo = true
-                };
-                _context.Clientes.Add(cliente);
-                await _context.SaveChangesAsync();
-            }
-            else
-            {
-                cliente.Activo = true;
-                cliente.NombreCompleto = nombreCompleto.Trim();
-                cliente.Telefono = telefono.Trim();
+                    TempData["VentaError"] = "Clave de autorización incorrecta. Solo personal autorizado puede registrar ventas.";
+                    return RedirectToAction("Index");
+                }
+                HttpContext.Session.SetString("AdminLogueado", "true");
             }
 
-            var emp = await _context.Empleados.Where(e => e.Activo).OrderBy(e => e.Id).FirstOrDefaultAsync();
-            if (emp == null)
+            if (telefonoIds == null || cantidades == null || telefonoIds.Count == 0 || telefonoIds.Count != cantidades.Count)
             {
-                emp = new Empleado
+                TempData["VentaError"] = "El carrito está vacío o contiene datos inválidos.";
+                return RedirectToAction("Index");
+            }
+
+            var emp = await _context.Empleados.FindAsync(empleadoId);
+            if (emp == null || !emp.Activo)
+            {
+                TempData["VentaError"] = "Debe seleccionar un vendedor autorizado válido.";
+                return RedirectToAction("Index");
+            }
+
+            var itemsAgrupados = telefonoIds
+                .Select((id, idx) => new { TelefonoId = id, Cantidad = cantidades[idx] })
+                .GroupBy(x => x.TelefonoId)
+                .Select(g => new { TelefonoId = g.Key, Cantidad = g.Sum(i => i.Cantidad) })
+                .ToList();
+
+            var telefonosDb = new List<(Telefono Tel, int Cantidad)>();
+            foreach (var item in itemsAgrupados)
+            {
+                var tel = await _context.Telefonos.FindAsync(item.TelefonoId);
+                if (tel == null || !tel.Activo || item.Cantidad <= 0 || item.Cantidad > tel.Stock)
                 {
-                    NombreCompleto = "Tienda Online Innova",
-                    Cargo = "Canal Digital",
-                    SalarioBase = 400m,
-                    Bonos = 0m,
-                    Deducciones = 0m,
-                    Activo = true
-                };
-                _context.Empleados.Add(emp);
-                await _context.SaveChangesAsync();
+                    TempData["VentaError"] = tel == null
+                        ? "Uno de los teléfonos del carrito ya no está disponible."
+                        : $"Stock insuficiente para {tel.Marca} {tel.Modelo} (disponibles: {tel.Stock}).";
+                    return RedirectToAction("Index");
+                }
+                telefonosDb.Add((tel, item.Cantidad));
             }
 
-            var venta = new Venta
+            decimal granTotal = 0m;
+            int totalEquipos = 0;
+            int? clienteValido = (clienteId.HasValue && clienteId.Value > 0) ? clienteId : null;
+            Cliente? clienteObj = clienteValido.HasValue ? await _context.Clientes.FindAsync(clienteValido.Value) : null;
+            DateTime fechaOperacion = DateTime.Now;
+
+            var ventasGeneradas = new List<(Venta Venta, Telefono Tel)>();
+
+            foreach (var (tel, cant) in telefonosDb)
             {
-                TelefonoId = tel.Id,
-                EmpleadoId = emp.Id,
-                ClienteId = cliente.Id,
-                Cantidad = cantidad,
-                PrecioUnitario = tel.Precio,
-                Total = tel.Precio * cantidad,
-                FechaVenta = DateTime.Now,
-                Anulada = false
-            };
+                decimal subtotal = tel.Precio * cant;
+                var venta = new Venta
+                {
+                    TelefonoId = tel.Id,
+                    EmpleadoId = emp.Id,
+                    ClienteId = clienteValido,
+                    Cantidad = cant,
+                    PrecioUnitario = tel.Precio,
+                    Total = subtotal,
+                    FechaVenta = fechaOperacion,
+                    Anulada = false
+                };
 
-            tel.Stock -= cantidad;
-            emp.Bonos += Math.Round(venta.Total * 0.03m, 2);
+                tel.Stock -= cant;
+                emp.Bonos += Math.Round(subtotal * 0.03m, 2);
+                granTotal += subtotal;
+                totalEquipos += cant;
 
-            _context.Ventas.Add(venta);
+                _context.Ventas.Add(venta);
+                ventasGeneradas.Add((venta, tel));
+            }
+
             await _context.SaveChangesAsync();
 
-            var detalleAcabado = string.IsNullOrWhiteSpace(acabado) ? "Estándar" : acabado.Trim();
-            var detallePlan = string.IsNullOrWhiteSpace(planPago) ? "Contado" : planPago.Trim();
-            TempData["CompraExitosa"] = $"¡Compra #{venta.Id} confirmada a nombre de {cliente.NombreCompleto}! Adquiriste {cantidad}x {tel.Marca} {tel.Modelo} ({detalleAcabado} • {detallePlan}) por ${venta.Total:N2}.";
+            string numeroRecibo = $"REC-{ventasGeneradas.First().Venta.Id:D5}";
 
+            var reciboUnico = new
+            {
+                NumeroRecibo = numeroRecibo,
+                Fecha = fechaOperacion.ToString("dd/MM/yyyy hh:mm tt"),
+                Vendedor = emp.NombreCompleto,
+                CargoVendedor = emp.Cargo,
+                Cliente = clienteObj != null ? $"{clienteObj.NombreCompleto} (DUI: {clienteObj.DUI})" : "Consumidor Final",
+                TotalEquipos = totalEquipos,
+                GranTotal = granTotal,
+                Items = ventasGeneradas.Select(x => new
+                {
+                    Marca = x.Tel.Marca,
+                    Modelo = x.Tel.Modelo,
+                    Almacenamiento = x.Tel.Almacenamiento,
+                    Cantidad = x.Venta.Cantidad,
+                    PrecioUnitario = x.Venta.PrecioUnitario,
+                    Subtotal = x.Venta.Total
+                }).ToList()
+            };
+
+            TempData["ReciboJson"] = JsonSerializer.Serialize(reciboUnico);
+            TempData["VentaExitosa"] = $"Recibo {numeroRecibo} emitido por {emp.NombreCompleto} ({totalEquipos} equipo(s) • Total: ${granTotal:N2}).";
+            TempData["LimpiarCarrito"] = "true";
             return RedirectToAction("Index");
         }
 
